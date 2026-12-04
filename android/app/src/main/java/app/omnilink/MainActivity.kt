@@ -370,7 +370,7 @@ internal class LocalServer(
                         }
                     }
                     command == "SCREEN" -> {
-                        if (!ScreenProjectionService.active) { reply("ERR|Screen sharing is not active on the phone"); return }
+                        if (!ScreenProjectionService.active) { reply("ERR|ยังไม่ได้เปิดแชร์หน้าจอบนโทรศัพท์"); return }
                         ScreenProjectionService.audioQueue.clear()
                         reply("OK|SCREEN")
                         var lastFrame: ByteArray? = null
@@ -412,16 +412,20 @@ private fun OmniLinkApp(
     var running by remember { mutableStateOf(initialRunning) }
     var clipText by remember { mutableStateOf("") }
     var name by remember { mutableStateOf(initialName) }
-    var notice by remember { mutableStateOf("Ready. Start the local server to connect.") }
+    var notice by remember { mutableStateOf("พร้อมใช้งาน กดเริ่มให้เครื่องอื่นค้นพบอุปกรณ์นี้") }
     var tab by remember { mutableStateOf(0) }
     var screenActive by remember { mutableStateOf(false) }
+    var peerIp by remember { mutableStateOf("") }
+    var peerPin by remember { mutableStateOf("") }
+    var peerNotice by remember { mutableStateOf("ยังไม่ได้เชื่อมต่ออุปกรณ์อื่น") }
+    var peerBusy by remember { mutableStateOf(false) }
     MaterialTheme(colorScheme = if (dark) darkColorScheme(primary = androidx.compose.ui.graphics.Color(0xFF8B9CFF), secondary = androidx.compose.ui.graphics.Color(0xFF62D6C5)) else lightColorScheme()) {
         Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
             Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 18.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column {
                         Text("OmniLink", style = MaterialTheme.typography.headlineLarge)
-                        Text("YOUR DEVICES. ONE LOCAL NETWORK.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                        Text("อุปกรณ์ทั้งหมดของคุณ ในเครือข่ายเดียวกัน", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
                     }
                     Switch(checked = dark, onCheckedChange = { dark = it })
                 }
@@ -431,66 +435,94 @@ private fun OmniLinkApp(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Surface(color = if (running) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, shape = MaterialTheme.shapes.extraLarge) { Spacer(Modifier.size(10.dp)) }
                             Spacer(Modifier.width(9.dp))
-                            Text(if (running) "Discoverable on local network" else "Local server stopped", style = MaterialTheme.typography.titleMedium)
+                            Text(if (running) "เปิดให้ค้นพบในเครือข่ายแล้ว" else "หยุดการเชื่อมต่อแล้ว", style = MaterialTheme.typography.titleMedium)
                         }
                         Spacer(Modifier.height(12.dp))
-                        OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true, modifier = Modifier.fillMaxWidth(), label = { Text("Device name") })
-                        Button(onClick = { onSaveName(name); notice = "Device name saved." }, modifier = Modifier.fillMaxWidth()) { Text("Save device name") }
+                        OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true, modifier = Modifier.fillMaxWidth(), label = { Text("ชื่ออุปกรณ์") })
+                        Button(onClick = { onSaveName(name); notice = "บันทึกชื่ออุปกรณ์แล้ว" }, modifier = Modifier.fillMaxWidth()) { Text("บันทึกชื่ออุปกรณ์") }
                         Spacer(Modifier.height(8.dp))
-                        Text("LOCAL ADDRESS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("ที่อยู่เครือข่าย", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(ip + " : 43821", style = MaterialTheme.typography.titleLarge)
                         Spacer(Modifier.height(8.dp))
-                        Text("PAIRING PIN", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("รหัสจับคู่", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(pin, style = MaterialTheme.typography.headlineMedium)
                         Text("DEVICE ID  " + deviceId, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
                         Spacer(Modifier.height(14.dp))
                         Button(onClick = {
-                            if (running) { onStop(); running = false; notice = "Local server stopped." }
-                            else { onStart(); running = true; notice = "Background local service started. You can switch apps; the notification shows it is active." }
-                        }, modifier = Modifier.fillMaxWidth()) { Text(if (running) "Stop local connection" else "Start local connection") }
-                        Text("The local service continues while OmniLink is in the background. Android shows a persistent notification; stop it here when finished.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (running) { onStop(); running = false; notice = "หยุดบริการเครือข่ายแล้ว" }
+                            else { onStart(); running = true; notice = "เริ่มบริการเครือข่ายเบื้องหลังแล้ว" }
+                        }, modifier = Modifier.fillMaxWidth()) { Text(if (running) "หยุดการเชื่อมต่อ" else "เริ่มการเชื่อมต่อ") }
+                        Text("บริการเครือข่ายทำงานเบื้องหลังได้ และหยุดได้จากปุ่มด้านบน", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+                Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text("เชื่อมต่ออุปกรณ์อื่น", style = MaterialTheme.typography.titleLarge)
+                        Text("ใส่ IP และ PIN ของมือถือหรือคอมพิวเตอร์ปลายทาง", style = MaterialTheme.typography.bodySmall)
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedTextField(value = peerIp, onValueChange = { peerIp = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("IP อุปกรณ์ปลายทาง") }, placeholder = { Text("เช่น 192.168.1.20") })
+                        OutlinedTextField(value = peerPin, onValueChange = { peerPin = it.filter { ch -> ch.isDigit() }.take(6) }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("PIN 6 หลักของปลายทาง") })
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(enabled = !peerBusy && peerIp.isNotBlank() && peerPin.length == 6, onClick = {
+                                peerBusy = true
+                                peerNotice = "กำลังตรวจสอบการเชื่อมต่อ…"
+                                thread {
+                                    val result = try { PeerClient.request(peerIp.trim(), peerPin, "STATUS") } catch (e: Exception) { "ผิดพลาด: " + (e.message ?: "เชื่อมต่อไม่สำเร็จ") }
+                                    android.os.Handler(android.os.Looper.getMainLooper()).post { peerNotice = result; peerBusy = false }
+                                }
+                            }) { Text("ทดสอบการเชื่อมต่อ") }
+                            OutlinedButton(enabled = !peerBusy && peerIp.isNotBlank() && peerPin.length == 6 && clipText.isNotEmpty(), onClick = {
+                                peerBusy = true
+                                thread {
+                                    val result = try { PeerClient.request(peerIp.trim(), peerPin, "SETCLIP", clipText.toByteArray(Charsets.UTF_8)); "ส่งข้อความไปยังอุปกรณ์แล้ว" } catch (e: Exception) { "ผิดพลาด: " + (e.message ?: "ส่งไม่สำเร็จ") }
+                                    android.os.Handler(android.os.Looper.getMainLooper()).post { peerNotice = result; peerBusy = false }
+                                }
+                            }) { Text("ส่งข้อความไปปลายทาง") }
+                        }
+                        Text(peerNotice, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                     }
                 }
                 Spacer(Modifier.height(16.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("Overview", "Clipboard", "Screen", "Settings").forEachIndexed { index, label ->
+                    listOf("ภาพรวม", "คลิปบอร์ด", "หน้าจอ", "ตั้งค่า").forEachIndexed { index, label ->
                         FilterChip(selected = tab == index, onClick = { tab = index }, label = { Text(label) })
                     }
                 }
                 Spacer(Modifier.height(12.dp))
                 when (tab) {
                     0 -> {
-                        Text("Device overview", style = MaterialTheme.typography.titleLarge)
+                        Text("ภาพรวมอุปกรณ์", style = MaterialTheme.typography.titleLarge)
                         Spacer(Modifier.height(10.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            MetricCard("Network", "Direct Wi-Fi", Modifier.weight(1f))
-                            MetricCard("Port", "43821", Modifier.weight(1f))
+                            MetricCard("เครือข่าย", "Wi-Fi โดยตรง", Modifier.weight(1f))
+                            MetricCard("พอร์ต", "43821", Modifier.weight(1f))
                         }
                         Spacer(Modifier.height(10.dp))
-                        MetricCard("Transfer folder", "Android/OmniLink app downloads", Modifier.fillMaxWidth())
+                        MetricCard("โฟลเดอร์รับไฟล์", "พื้นที่จัดเก็บของ OmniLink", Modifier.fillMaxWidth())
                     }
                     1 -> {
-                        Text("Clipboard sharing", style = MaterialTheme.typography.titleLarge)
-                        Text("Copy text to the phone clipboard. The connected PC can request clipboard text while OmniLink is open.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 8.dp))
-                        OutlinedTextField(value = clipText, onValueChange = { clipText = it }, modifier = Modifier.fillMaxWidth(), minLines = 4, label = { Text("Text to copy") })
-                        Button(onClick = { onClipboard(clipText); notice = "Copied to this phone's clipboard." }, enabled = clipText.isNotEmpty(), modifier = Modifier.fillMaxWidth()) { Text("Copy on this phone") }
+                        Text("แชร์คลิปบอร์ด", style = MaterialTheme.typography.titleLarge)
+                        Text("ส่งข้อความไปยังคลิปบอร์ดของอุปกรณ์นี้ หรือส่งไปยังอุปกรณ์ที่เชื่อมต่อ", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 8.dp))
+                        OutlinedTextField(value = clipText, onValueChange = { clipText = it }, modifier = Modifier.fillMaxWidth(), minLines = 4, label = { Text("ข้อความที่ต้องการส่ง") })
+                        Button(onClick = { onClipboard(clipText); notice = "คัดลอกลงคลิปบอร์ดเครื่องนี้แล้ว" }, enabled = clipText.isNotEmpty(), modifier = Modifier.fillMaxWidth()) { Text("คัดลอกลงเครื่องนี้") }
                     }
                     2 -> {
-                        Text("Screen sharing", style = MaterialTheme.typography.titleLarge)
-                        Text("Android shows a system confirmation before any screen content is shared. The PC can view the stream after approval.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 8.dp))
-                        Button(onClick = { onStartScreen(); screenActive = true; notice = "Approve Android screen capture and audio prompts to begin." }, enabled = !screenActive, modifier = Modifier.fillMaxWidth()) { Text("Start screen sharing") }
-                        OutlinedButton(onClick = { onStopScreen(); screenActive = false; notice = "Screen sharing stopped." }, enabled = screenActive, modifier = Modifier.fillMaxWidth()) { Text("Stop screen sharing") }
+                        Text("แชร์หน้าจอ", style = MaterialTheme.typography.titleLarge)
+                        Text("ระบบจะแสดงหน้าต่างยืนยันก่อนแชร์หน้าจอ", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 8.dp))
+                        Button(onClick = { onStartScreen(); screenActive = true; notice = "กรุณาอนุญาตการจับภาพหน้าจอและเสียง" }, enabled = !screenActive, modifier = Modifier.fillMaxWidth()) { Text("เริ่มแชร์หน้าจอ") }
+                        OutlinedButton(onClick = { onStopScreen(); screenActive = false; notice = "หยุดแชร์หน้าจอแล้ว" }, enabled = screenActive, modifier = Modifier.fillMaxWidth()) { Text("หยุดแชร์หน้าจอ") }
                     }
                     else -> {
-                        Text("Privacy & connection", style = MaterialTheme.typography.titleLarge)
-                        Text("LAN traffic is direct and does not use a cloud relay. Pairing uses a six-digit PIN. Do not expose port 43821 to the public internet.", modifier = Modifier.padding(top = 8.dp))
-                        Text("Screen sharing requires explicit Android consent. System-wide Wi-Fi, Bluetooth and device settings are not controllable by an ordinary app.", modifier = Modifier.padding(top = 8.dp))
+                        Text("ความเป็นส่วนตัวและการเชื่อมต่อ", style = MaterialTheme.typography.titleLarge)
+                        Text("เชื่อมต่อโดยตรงในเครือข่ายท้องถิ่น ใช้ PIN 6 หลักในการจับคู่ ห้ามเปิดพอร์ตนี้สู่อินเทอร์เน็ตสาธารณะ", modifier = Modifier.padding(top = 8.dp))
+                        Text("การแชร์หน้าจอต้องได้รับอนุญาตจาก Android แอปทั่วไปไม่สามารถควบคุม Wi-Fi และ Bluetooth ได้อย่างอิสระ", modifier = Modifier.padding(top = 8.dp))
                     }
                 }
                 Spacer(Modifier.height(16.dp))
                 Text(notice, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                 Spacer(Modifier.height(20.dp))
-                Text("OMNILINK  •  LOCAL-FIRST DEVICE ECOSYSTEM", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+                Text("OMNILINK • ระบบเชื่อมต่ออุปกรณ์ภายในเครือข่าย", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
             }
         }
     }

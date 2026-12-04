@@ -35,6 +35,7 @@ public sealed class RemoteFileItem
 public partial class MainWindow : Window
 {
     private bool _dark = true;
+    private PeerHost? _peerHost;
     private const int TcpPort = 43821;
     private const int DiscoveryPort = 43822;
     private string _pin = "";
@@ -58,6 +59,16 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         DevicesBox.ItemsSource = _devices;
+        try
+        {
+            _peerHost = new PeerHost(Environment.MachineName, Dispatcher);
+            _peerHost.Start();
+            HostPinText.Text = "รหัสจับคู่คอมพิวเตอร์เครื่องนี้: " + _peerHost.Pin;
+        }
+        catch (Exception ex)
+        {
+            HostPinText.Text = "เปิดรับการเชื่อมต่อไม่ได้: " + ex.Message;
+        }
         LoadProfiles();
         _pendingFile = Environment.GetCommandLineArgs().Skip(1).FirstOrDefault(File.Exists);
         if (_pendingFile != null)
@@ -774,6 +785,7 @@ public partial class MainWindow : Window
     {
         await StopScreenInternalAsync();
         await StopPcAudioInternalAsync();
+        _peerHost?.Dispose();
         base.OnClosed(e);
     }
 }
