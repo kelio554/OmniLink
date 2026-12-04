@@ -281,6 +281,9 @@ internal class LocalServer(
                             (stat.totalBytes / 1048576L).toString(), charging.toString(), android.os.Build.VERSION.SDK_INT.toString(), ip)
                         reply("OK|STATUS|" + fields.joinToString("|"))
                     }
+                    command == "INFO" || command.startsWith("CTRL|") -> {
+                        reply(DeviceControl.execute(context, command, transferDirectory()))
+                    }
                     command == "CLIP" || command == "SETCLIP" -> {
                         val length = readLine(input).toIntOrNull() ?: -1
                         if (length !in 0..1000000) { reply("ERR|Invalid text size"); return }
@@ -469,6 +472,8 @@ private fun OmniLinkApp(
     var notice by remember { mutableStateOf("พร้อมใช้งาน กดเริ่มให้เครื่องอื่นค้นพบอุปกรณ์นี้") }
     var tab by remember { mutableStateOf(0) }
     var screenActive by remember { mutableStateOf(false) }
+    var accessibilityReady by remember { mutableStateOf(OmniAccessibility.isConnected) }
+    var bridgeReady by remember { mutableStateOf(LanServerService.isBridgeRunning) }
     var peerIp by remember { mutableStateOf("") }
     var peerPin by remember { mutableStateOf("") }
     var peerNotice by remember { mutableStateOf("ยังไม่ได้เชื่อมต่ออุปกรณ์อื่น") }
@@ -567,6 +572,14 @@ private fun OmniLinkApp(
         while (true) {
             delay(30_000)
             latestScan.value()
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            accessibilityReady = OmniAccessibility.isConnected
+            bridgeReady = LanServerService.isBridgeRunning
+            delay(1_000)
         }
     }
 
@@ -810,6 +823,44 @@ private fun OmniLinkApp(
                         Text("รายการอุปกรณ์และ PIN ถูกเข้ารหัสด้วย Android Keystore ข้อมูล TCP หลังจับคู่ใช้ AES-256-GCM อุปกรณ์ใหม่ต้องยืนยัน PIN 6 หลักหนึ่งครั้ง", modifier = Modifier.padding(top = 8.dp))
                         Text("PIN 6 หลักยังเสี่ยงต่อการเดาแบบออฟไลน์ ควรใช้เฉพาะ Wi-Fi ส่วนตัวที่เชื่อถือได้ การค้นหาจะเผยชื่อและรหัสอุปกรณ์ในเครือข่าย", modifier = Modifier.padding(top = 8.dp))
                         Text("การแชร์หน้าจอต้องได้รับอนุญาตจาก Android แอปทั่วไปไม่สามารถควบคุม Wi-Fi และ Bluetooth ได้อย่างอิสระ", modifier = Modifier.padding(top = 8.dp))
+                        Spacer(Modifier.height(16.dp))
+                        Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                            Column(Modifier.padding(16.dp)) {
+                                Text("Termux / MCP Remote Control", style = MaterialTheme.typography.titleMedium)
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    if (bridgeReady) "Bridge: ทำงานอยู่ที่ 127.0.0.1:43823"
+                                    else "Bridge: ยังไม่พร้อม — ปิดแล้วเปิดบริการเครือข่ายใหม่",
+                                    color = if (bridgeReady) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                                )
+                                Text(
+                                    if (accessibilityReady) "Accessibility: เปิดใช้งานแล้ว"
+                                    else "Accessibility: ยังไม่ได้เปิด",
+                                    modifier = Modifier.padding(top = 4.dp)
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                Button(
+                                    onClick = {
+                                        context.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("เปิดการตั้งค่า Accessibility") }
+                                OutlinedButton(
+                                    onClick = { tab = 2 },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("ไปที่หน้าการแชร์หน้าจอ") }
+                                Text(
+                                    "เปิดบริการ OmniLink ในหน้าการช่วยเหลือพิเศษ และอนุญาตการแชร์หน้าจอ จากนั้นกลับไป Termux แล้วใช้คำสั่ง: omnilink pair",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.padding(top = 6.dp)
+                                )
+                                Text(
+                                    "Bridge รับเฉพาะการเชื่อมต่อจาก 127.0.0.1 ไม่เปิดพอร์ตควบคุมให้เครื่องอื่นใน Wi-Fi เข้าถึง",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.padding(top = 6.dp)
+                                )
+                            }
+                        }
                     }
                 }
                 Spacer(Modifier.height(16.dp))
