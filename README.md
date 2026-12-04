@@ -18,14 +18,13 @@ Every destination must have OmniLink running and its local peer service enabled.
 - Thai-first dashboard, device name, stable device ID and six-digit pairing PIN.
 - TCP peer endpoint on port 43821 and UDP discovery responder on port 43822, running as a foreground service.
 - Search for other OmniLink devices on the local network; connect using discovered IP and the destination's PIN, or enter IP manually.
-- Add multiple peers for clipboard broadcast during the current app session.
-- Send a file to the currently selected peer (up to 64 MB in this build).
+- Add multiple peers for clipboard broadcast; saved peer entries persist across app restarts.
+- Send files to one or multiple saved peers using streamed transfer (up to 1 GB; avoids loading the entire file into memory).
 - Receive files from connected Windows clients into the app-specific Downloads/OmniLink folder.
 - Battery, charging state, Android version and storage status endpoint.
 - Clipboard send/request, subject to Android clipboard access restrictions.
 - Screen sharing through Android MediaProjection with optional playback audio capture. Capture is opt-in and requires Android permission prompts.
 
-Android's saved peer list is currently session-only and is cleared when the app process is restarted.
 
 ## Windows
 
@@ -62,10 +61,9 @@ Files received by Android are stored in the app-specific Downloads/OmniLink fold
 - Android clipboard reads can be denied when OmniLink is not foregrounded.
 - Screen capture and Android playback-audio capture require explicit user permission; some apps can opt out of playback capture.
 - Bluetooth LE bootstrap/automatic pairing and remote toggles for protected Android system settings are not implemented.
-- Android peer entries are not yet persisted across app restarts.
-- Large Android-originated files are currently limited to 64 MB. Windows-originated file transfers are streamed and support up to 1 GB.
+- File transfers are streamed and limited to 1 GB per file. The receiving device needs enough free storage.
 - Android and Windows media streaming is not yet symmetric; screen/audio receive on Windows currently works with Android as the source.
 
 ## Build
 
-Push a version tag such as `v0.4.0` to trigger the release workflow. It builds the Android APK and self-contained Windows x64 ZIP and attaches both to a GitHub Release. Branch pushes run the platform build workflows.
+Push a version tag such as `v0.4.1-beta.1` to trigger the release workflow. It builds the Android APK and self-contained Windows x64 ZIP and attaches both to a GitHub Release. Branch pushes run the platform build workflows.

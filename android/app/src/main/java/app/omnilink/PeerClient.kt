@@ -3,6 +3,7 @@ package app.omnilink
 import android.util.Base64
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
+import java.io.InputStream
 import java.net.InetSocketAddress
 import java.net.Socket
 import javax.crypto.Mac
@@ -65,14 +66,22 @@ object PeerClient {
         }
     }
 
-    fun sendFile(ip: String, pin: String, fileName: String, bytes: ByteArray): String {
-        require(bytes.size <= 64 * 1024 * 1024) { "ไฟล์ใหญ่เกิน 64 MB ในรุ่นนี้" }
+    fun sendFile(ip: String, pin: String, fileName: String, source: InputStream, size: Long): String {
+        require(size in 0..(1024L * 1024L * 1024L)) { "ไฟล์ต้องมีขนาดไม่เกิน 1 GB" }
         val (socket, input, output) = authenticated(ip, pin)
         socket.use {
             val safeName = fileName.substringAfterLast('/').substringAfterLast('\\').replace('|', '_').take(120).ifBlank { "received_file" }
             output.write("FILE\n".toByteArray(Charsets.UTF_8))
-            output.write((safeName + "|" + bytes.size + "\n").toByteArray(Charsets.UTF_8))
-            output.write(bytes)
+            output.write((safeName + "|" + size + "\n").toByteArray(Charsets.UTF_8))
+            val buffer = ByteArray(65536)
+            var remaining = size
+            while (remaining > 0) {
+                val count = source.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+                if (count < 0) throw IllegalStateException("ไฟล์ต้นทางอ่านได้ไม่ครบ")
+                if (count == 0) continue
+                output.write(buffer, 0, count)
+                remaining -= count
+            }
             output.flush()
             val response = readLine(input)
             if (!response.startsWith("OK|FILE|")) throw IllegalStateException(response)

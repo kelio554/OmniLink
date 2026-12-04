@@ -4,14 +4,18 @@ import android.util.Base64
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
+import android.content.Context
+import android.net.wifi.WifiManager
 
 data class DiscoveredPeer(val name: String, val ip: String, val deviceId: String)
 data class SavedPeer(val name: String, val ip: String, val pin: String)
 
 object PeerDiscovery {
-    fun scan(timeoutMs: Long = 2200): List<DiscoveredPeer> {
+    fun scan(context: Context, timeoutMs: Long = 2500): List<DiscoveredPeer> {
         val found = linkedMapOf<String, DiscoveredPeer>()
-        DatagramSocket().use { socket ->
+        val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+        val multicastLock = wifi.createMulticastLock("OmniLinkDiscovery").apply { setReferenceCounted(false); acquire() }
+        try { DatagramSocket().use { socket ->
             socket.broadcast = true
             socket.soTimeout = 250
             val request = "OMNILINK_DISCOVER".toByteArray(Charsets.UTF_8)
@@ -31,6 +35,8 @@ object PeerDiscovery {
                     found[peer.deviceId] = peer
                 } catch (_: java.net.SocketTimeoutException) { }
             }
+        } } finally {
+            try { multicastLock.release() } catch (_: Exception) { }
         }
         return found.values.toList()
     }

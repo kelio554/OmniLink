@@ -39,6 +39,8 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.nio.ByteBuffer
 import java.util.UUID
+import org.json.JSONArray
+import org.json.JSONObject
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import java.security.SecureRandom
@@ -405,6 +407,28 @@ internal class LocalServer(
     }
 }
 
+private fun loadSavedPeers(context: Context): List<SavedPeer> {
+    return try {
+        val raw = context.getSharedPreferences("omnilink", Context.MODE_PRIVATE).getString("saved_peers", "[]") ?: "[]"
+        val array = JSONArray(raw)
+        (0 until array.length()).mapNotNull { index ->
+            val item = array.optJSONObject(index) ?: return@mapNotNull null
+            val name = item.optString("name")
+            val ip = item.optString("ip")
+            val pin = item.optString("pin")
+            if (ip.isBlank() || pin.length != 6 || !pin.all(Char::isDigit)) null else SavedPeer(name.ifBlank { ip }, ip, pin)
+        }
+    } catch (_: Exception) { emptyList() }
+}
+
+private fun saveSavedPeers(context: Context, peers: List<SavedPeer>) {
+    val array = JSONArray()
+    peers.forEach { peer ->
+        array.put(JSONObject().put("name", peer.name).put("ip", peer.ip).put("pin", peer.pin))
+    }
+    context.getSharedPreferences("omnilink", Context.MODE_PRIVATE).edit().putString("saved_peers", array.toString()).apply()
+}
+
 @Composable
 private fun OmniLinkApp(
     pin: String, deviceId: String, initialName: String, ip: String, initialRunning: Boolean,
@@ -422,10 +446,10 @@ private fun OmniLinkApp(
     var peerPin by remember { mutableStateOf("") }
     var peerNotice by remember { mutableStateOf("ยังไม่ได้เชื่อมต่ออุปกรณ์อื่น") }
     var peerBusy by remember { mutableStateOf(false) }
-    var discoveredPeers by remember { mutableStateOf(emptyList<DiscoveredPeer>()) }
-    var savedPeers by remember { mutableStateOf(emptyList<SavedPeer>()) }
-    var pendingFileTargets by remember { mutableStateOf(emptyList<SavedPeer>()) }
     val context = LocalContext.current
+    var discoveredPeers by remember { mutableStateOf(emptyList<DiscoveredPeer>()) }
+    var savedPeers by remember { mutableStateOf(loadSavedPeers(context)) }
+    var pendingFileTargets by remember { mutableStateOf(emptyList<SavedPeer>()) }
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val targets = pendingFileTargets
         if (uri != null && targets.isNotEmpty()) {
@@ -442,14 +466,18 @@ private fun OmniLinkApp(
                             if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) fileSize = cursor.getLong(sizeIndex)
                         }
                     }
-                    if (fileSize > 64L * 1024 * 1024) throw IllegalStateException("ไฟล์ใหญ่เกิน 64 MB")
-                    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                        ?: throw IllegalStateException("เปิดไฟล์ไม่ได้")
+                    if (fileSize < 0) {
+                        val descriptor = context.contentResolver.openAssetFileDescriptor(uri, "r")
+                        fileSize = descriptor?.use { it.length } ?: -1L
+                    }
+                    if (fileSize < 0) throw IllegalStateException("อ่านขนาดไฟล์ไม่ได้ ลองเลือกไฟล์จากตัวจัดการไฟล์อื่น")
+                    if (fileSize > 1024L * 1024L * 1024L) throw IllegalStateException("ไฟล์ใหญ่เกิน 1 GB")
                     var sent = 0
                     val errors = mutableListOf<String>()
                     targets.forEach { target ->
                         try {
-                            PeerClient.sendFile(target.ip, target.pin, displayName, bytes)
+                            val stream = context.contentResolver.openInputStream(uri) ?: throw IllegalStateException("เปิดไฟล์ไม่ได้")
+                            stream.use { PeerClient.sendFile(target.ip, target.pin, displayName, it, fileSize) }
                             sent++
                         } catch (e: Exception) { errors.add(target.name + ": " + (e.message ?: "ผิดพลาด")) }
                     }
@@ -506,7 +534,7 @@ private fun OmniLinkApp(
                             peerBusy = true
                             peerNotice = "กำลังค้นหาอุปกรณ์ในเครือข่าย…"
                             thread {
-                                val found = try { PeerDiscovery.scan() } catch (_: Exception) { emptyList() }
+                                val found = try { PeerDiscovery.scan(context) } catch (_: Exception) { emptyList() }
                                 android.os.Handler(android.os.Looper.getMainLooper()).post {
                                     discoveredPeers = found
                                     peerNotice = if (found.isEmpty()) "ไม่พบอุปกรณ์ ตรวจสอบ Wi-Fi และเปิด OmniLink บนอุปกรณ์ปลายทาง" else "พบอุปกรณ์ ${found.size} เครื่อง"
@@ -526,6 +554,7 @@ private fun OmniLinkApp(
                             OutlinedButton(enabled = peerIp.isNotBlank() && peerPin.length == 6, onClick = {
                                 val target = SavedPeer(discoveredPeers.firstOrNull { it.ip == peerIp.trim() }?.name ?: peerIp.trim(), peerIp.trim(), peerPin)
                                 savedPeers = (savedPeers.filterNot { it.ip == target.ip } + target)
+                                saveSavedPeers(context, savedPeers)
                                 peerNotice = "บันทึก ${target.name} แล้ว (${savedPeers.size} เครื่อง)"
                             }) { Text("เพิ่มในรายการอุปกรณ์") }
                             Button(enabled = !peerBusy && peerIp.isNotBlank() && peerPin.length == 6, onClick = {
@@ -566,7 +595,10 @@ private fun OmniLinkApp(
                             savedPeers.forEach { target ->
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                                     Text("${target.name} • ${target.ip}", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                                    TextButton(onClick = { savedPeers = savedPeers.filterNot { it.ip == target.ip } }) { Text("ลบ") }
+                                    TextButton(onClick = {
+                                        savedPeers = savedPeers.filterNot { it.ip == target.ip }
+                                        saveSavedPeers(context, savedPeers)
+                                    }) { Text("ลบ") }
                                 }
                             }
                             OutlinedButton(enabled = !peerBusy && clipText.isNotEmpty(), onClick = {
