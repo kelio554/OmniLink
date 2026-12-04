@@ -807,7 +807,8 @@ private fun OmniLinkApp(
                     else -> {
                         Text("ความเป็นส่วนตัวและการเชื่อมต่อ", style = MaterialTheme.typography.titleLarge)
                         Text("เมื่อเปิดแอป ระบบจะเปิดบริการรับการเชื่อมต่อ ค้นหาอุปกรณ์ และเชื่อมต่อกับอุปกรณ์ที่จับคู่ไว้โดยอัตโนมัติ", modifier = Modifier.padding(top = 8.dp))
-                        Text("รายการอุปกรณ์และ PIN ถูกเข้ารหัสด้วย Android Keystore ส่วนอุปกรณ์ใหม่ต้องใส่ PIN 6 หลักหนึ่งครั้ง", modifier = Modifier.padding(top = 8.dp))
+                        Text("รายการอุปกรณ์และ PIN ถูกเข้ารหัสด้วย Android Keystore ข้อมูล TCP หลังจับคู่ใช้ AES-256-GCM อุปกรณ์ใหม่ต้องยืนยัน PIN 6 หลักหนึ่งครั้ง", modifier = Modifier.padding(top = 8.dp))
+                        Text("PIN 6 หลักยังเสี่ยงต่อการเดาแบบออฟไลน์ ควรใช้เฉพาะ Wi-Fi ส่วนตัวที่เชื่อถือได้ การค้นหาจะเผยชื่อและรหัสอุปกรณ์ในเครือข่าย", modifier = Modifier.padding(top = 8.dp))
                         Text("การแชร์หน้าจอต้องได้รับอนุญาตจาก Android แอปทั่วไปไม่สามารถควบคุม Wi-Fi และ Bluetooth ได้อย่างอิสระ", modifier = Modifier.padding(top = 8.dp))
                     }
                 }
