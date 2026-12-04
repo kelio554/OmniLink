@@ -1,4 +1,5 @@
 using Microsoft.Win32;
+using NAudio.Wave;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Net;
@@ -40,6 +41,8 @@ public partial class MainWindow : Window
     private TcpClient? _screenClient;
     private CancellationTokenSource? _screenCancellation;
     private Task? _screenTask;
+    private WaveOutEvent? _audioOutput;
+    private BufferedWaveProvider? _audioBuffer;
 
     public MainWindow()
     {
@@ -255,6 +258,43 @@ public partial class MainWindow : Window
         catch (Exception ex) { MessageBox.Show(ex.Message, "Clipboard transfer", MessageBoxButton.OK, MessageBoxImage.Error); }
     }
 
+    private async void SendClipboardToAll_Click(object sender, RoutedEventArgs e)
+    {
+        if (_devices.Count == 0) { MessageBox.Show("Discover and save at least one phone first.", "OmniLink"); return; }
+        byte[] payload = Encoding.UTF8.GetBytes(ClipboardBox.Text);
+        if (payload.Length > 1000000) { MessageBox.Show("Clipboard text is limited to 1 MB.", "OmniLink"); return; }
+        string originalIp = IpBox.Text;
+        string originalPin = _pin;
+        int sent = 0;
+        var failures = new List<string>();
+        foreach (var profile in _devices.ToList())
+        {
+            var dialog = new PinDialog(profile.Name) { Owner = this };
+            if (dialog.ShowDialog() != true) { failures.Add(profile.Name + ": skipped"); continue; }
+            try
+            {
+                IpBox.Text = profile.Ip;
+                _pin = dialog.PinValue;
+                var (client, stream) = await OpenAuthenticatedAsync();
+                using (client)
+                {
+                    await WriteLineAsync(stream, "CLIP");
+                    await WriteLineAsync(stream, payload.Length.ToString());
+                    await stream.WriteAsync(payload);
+                    await stream.FlushAsync();
+                    string response = await ReadLineAsync(stream);
+                    if (!response.StartsWith("OK|")) throw new IOException(response);
+                }
+                sent++;
+            }
+            catch (Exception ex) { failures.Add(profile.Name + ": " + ex.Message); }
+        }
+        IpBox.Text = originalIp;
+        _pin = originalPin;
+        ActivityText.Text = "Clipboard sent to " + sent + " of " + _devices.Count + " saved phone(s).";
+        if (failures.Count > 0) MessageBox.Show(string.Join(Environment.NewLine, failures), "Group clipboard results", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
     private async void GetClipboard_Click(object sender, RoutedEventArgs e)
     {
         try
@@ -305,6 +345,35 @@ public partial class MainWindow : Window
             ActivityText.Text = "File transfer completed.";
         }
         catch (Exception ex) { FileStatus.Text = "Transfer failed: " + ex.Message; }
+    }
+
+    private async void SendFileToAll_Click(object sender, RoutedEventArgs e)
+    {
+        if (_devices.Count == 0) { MessageBox.Show("Discover and save at least one phone first.", "OmniLink"); return; }
+        var picker = new OpenFileDialog { Title = "Choose a file to send to saved phones" };
+        if (picker.ShowDialog() != true) return;
+        string originalIp = IpBox.Text;
+        string originalPin = _pin;
+        int sent = 0;
+        var failures = new List<string>();
+        foreach (var profile in _devices.ToList())
+        {
+            var dialog = new PinDialog(profile.Name) { Owner = this };
+            if (dialog.ShowDialog() != true) { failures.Add(profile.Name + ": skipped"); continue; }
+            try
+            {
+                IpBox.Text = profile.Ip;
+                _pin = dialog.PinValue;
+                await SendFilePathAsync(picker.FileName);
+                if (FileStatus.Text.StartsWith("Transfer failed:")) throw new IOException(FileStatus.Text);
+                sent++;
+            }
+            catch (Exception ex) { failures.Add(profile.Name + ": " + ex.Message); }
+        }
+        IpBox.Text = originalIp;
+        _pin = originalPin;
+        ActivityText.Text = "File sent to " + sent + " of " + _devices.Count + " saved phone(s).";
+        if (failures.Count > 0) MessageBox.Show(string.Join(Environment.NewLine, failures), "Group file-transfer results", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     private async void RefreshFiles_Click(object sender, RoutedEventArgs e)
@@ -382,9 +451,27 @@ public partial class MainWindow : Window
             string response = await ReadLineAsync(connection.Stream);
             if (response != "OK|SCREEN") throw new IOException(response);
             _screenCancellation = new CancellationTokenSource();
+            try
+            {
+                _audioBuffer = new BufferedWaveProvider(new WaveFormat(44100, 16, 2))
+                {
+                    DiscardOnBufferOverflow = true,
+                    BufferDuration = TimeSpan.FromSeconds(3)
+                };
+                _audioOutput = new WaveOutEvent();
+                _audioOutput.Init(_audioBuffer);
+                _audioOutput.Play();
+            }
+            catch (Exception audioError)
+            {
+                _audioOutput?.Dispose();
+                _audioOutput = null;
+                _audioBuffer = null;
+                ActivityText.Text = "Screen connected; PC audio output unavailable: " + audioError.Message;
+            }
             var token = _screenCancellation.Token;
             _screenTask = Task.Run(() => ScreenLoopAsync(connection.Stream, token), token);
-            ActivityText.Text = "Receiving live screen frames from Android.";
+            ActivityText.Text = "Receiving live screen and available media/game audio from Android.";
         }
         catch (Exception ex)
         {
@@ -399,12 +486,18 @@ public partial class MainWindow : Window
         {
             while (!token.IsCancellationRequested)
             {
-                byte[] header = new byte[4];
-                await ReadExactlyAsync(stream, header, 4, token);
-                int length = IPAddress.NetworkToHostOrder(BitConverter.ToInt32(header, 0));
-                if (length <= 0 || length > 8 * 1024 * 1024) throw new IOException("Invalid screen frame.");
+                byte[] header = new byte[5];
+                await ReadExactlyAsync(stream, header, 5, token);
+                int length = IPAddress.NetworkToHostOrder(BitConverter.ToInt32(header, 1));
+                if (length <= 0 || length > 8 * 1024 * 1024) throw new IOException("Invalid screen/audio packet.");
                 byte[] bytes = new byte[length];
                 await ReadExactlyAsync(stream, bytes, length, token);
+                if (header[0] == (byte)'A')
+                {
+                    _audioBuffer?.AddSamples(bytes, 0, bytes.Length);
+                    continue;
+                }
+                if (header[0] != (byte)'V') continue;
                 var bitmap = new BitmapImage();
                 using (var ms = new MemoryStream(bytes))
                 {
@@ -440,6 +533,10 @@ public partial class MainWindow : Window
         _screenCancellation?.Dispose();
         _screenCancellation = null;
         ScreenImage.Source = null;
+        try { _audioOutput?.Stop(); } catch { }
+        try { _audioOutput?.Dispose(); } catch { }
+        _audioOutput = null;
+        _audioBuffer = null;
     }
 
     private static string EncodeBase64Url(string value) =>
@@ -478,16 +575,16 @@ public sealed class PinDialog : Window
     };
     public string PinValue => _input.Text;
 
-    public PinDialog()
+    public PinDialog(string deviceName = "Android device")
     {
-        Title = "Pair with Android";
+        Title = "Pair with " + deviceName;
         Width = 340;
         Height = 210;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Background = new SolidColorBrush(Color.FromRgb(28, 33, 44));
         Foreground = Brushes.White;
         var panel = new System.Windows.Controls.StackPanel { Margin = new Thickness(22) };
-        panel.Children.Add(new System.Windows.Controls.TextBlock { Text = "Enter the six-digit PIN shown on your phone.", TextWrapping = TextWrapping.Wrap });
+        panel.Children.Add(new System.Windows.Controls.TextBlock { Text = "Enter the six-digit PIN shown on " + deviceName + ".", TextWrapping = TextWrapping.Wrap });
         panel.Children.Add(_input);
         var button = new System.Windows.Controls.Button { Content = "Verify and connect", Padding = new Thickness(12, 8, 12, 8), HorizontalAlignment = HorizontalAlignment.Right };
         button.Click += (_, _) => { if (_input.Text.Length == 6) DialogResult = true; };

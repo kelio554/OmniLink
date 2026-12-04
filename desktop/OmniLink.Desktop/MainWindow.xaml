@@ -40,13 +40,13 @@
  <TabItem Header="File transfer">
   <Grid Margin="18">
    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-   <StackPanel><TextBlock Text="Two-way file transfer" FontSize="23" FontWeight="SemiBold"/><TextBlock Text="Send files to the phone or browse files stored in the OmniLink phone folder." Foreground="#9AA6B8" Margin="0,6,0,12"/><WrapPanel><Button Content="Choose file and send to phone" Click="SendFile_Click"/><Button Content="Refresh phone files" Click="RefreshFiles_Click"/><Button Content="Download selected" Click="DownloadFile_Click"/></WrapPanel></StackPanel>
+   <StackPanel><TextBlock Text="Two-way file transfer" FontSize="23" FontWeight="SemiBold"/><TextBlock Text="Send files to the phone or browse files stored in the OmniLink phone folder." Foreground="#9AA6B8" Margin="0,6,0,12"/><WrapPanel><Button Content="Choose file and send to phone" Click="SendFile_Click"/><Button Content="Send file to all saved phones" Click="SendFileToAll_Click"/><Button Content="Refresh phone files" Click="RefreshFiles_Click"/><Button Content="Download selected" Click="DownloadFile_Click"/></WrapPanel></StackPanel>
    <ListBox x:Name="RemoteFilesList" Grid.Row="1" Margin="0,14,0,14" DisplayMemberPath="Display"/>
    <TextBlock x:Name="FileStatus" Grid.Row="2" Text="No transfer started." Foreground="#A6B0C1" TextWrapping="Wrap"/>
   </Grid>
  </TabItem>
  <TabItem Header="Clipboard">
-  <StackPanel Margin="18"><TextBlock Text="Bidirectional clipboard" FontSize="23" FontWeight="SemiBold"/><TextBlock Text="Send text to Android or request the current Android clipboard while the phone app is in the foreground." Foreground="#9AA6B8" TextWrapping="Wrap" Margin="0,6,0,12"/><TextBox x:Name="ClipboardBox" Height="190" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/><WrapPanel><Button Content="Send to phone" Click="SendClipboard_Click"/><Button Content="Get from phone" Click="GetClipboard_Click"/></WrapPanel></StackPanel>
+  <StackPanel Margin="18"><TextBlock Text="Bidirectional clipboard" FontSize="23" FontWeight="SemiBold"/><TextBlock Text="Send text to Android or request the current Android clipboard while the phone app is in the foreground." Foreground="#9AA6B8" TextWrapping="Wrap" Margin="0,6,0,12"/><TextBox x:Name="ClipboardBox" Height="190" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/><WrapPanel><Button Content="Send to phone" Click="SendClipboard_Click"/><Button Content="Send to all saved phones" Click="SendClipboardToAll_Click"/><Button Content="Get from phone" Click="GetClipboard_Click"/></WrapPanel></StackPanel>
  </TabItem>
  <TabItem Header="Screen share">
   <Grid Margin="18">

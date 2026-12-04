@@ -11,15 +11,16 @@ OmniLink is a local-first Android + Windows companion. The Android app hosts a T
 - Receive files from Windows into the app's private Downloads/OmniLink folder.
 - List and send stored files back to Windows.
 - Set and request clipboard text while Android permits clipboard access.
-- Screen sharing through Android MediaProjection. Android presents its own system confirmation and displays an ongoing notification while sharing.
+- Screen sharing through Android MediaProjection with an optional media/game playback-audio stream. Android presents capture and audio permission prompts and displays an ongoing notification while sharing.
 
 ### Windows
 - Automatic LAN discovery and saved device profiles.
+- Group sending of clipboard text and files to all saved phones, with a separate PIN prompt for each device.
 - Pairing challenge-response using HMAC-SHA256; the PIN itself is not transmitted directly.
 - Device status dashboard.
 - File transfer in both directions with streaming I/O (up to 1 GB per file).
 - Clipboard transfer in both directions.
-- Live screen viewer for an Android-approved MediaProjection stream.
+- Live screen and available media/game audio viewer for an Android-approved MediaProjection stream.
 - Optional Explorer context menu integration through the included PowerShell scripts.
 
 ## Setup
@@ -43,8 +44,8 @@ Extract the Windows release so OmniLink.exe and the scripts are in the same fold
 - The six-digit PIN is used in a fresh HMAC-SHA256 challenge-response and is not sent directly.
 - LAN data payloads are not encrypted in this build. Use a trusted private network only; do not forward TCP 43821 or UDP 43822 to the internet.
 - Android clipboard access is restricted by Android versions and foreground state. Clipboard reads may be denied when OmniLink is not the foreground app.
-- Screen capture is opt-in and controlled by Android's MediaProjection consent prompt. It stops when Android revokes the capture session.
-- Bluetooth bootstrap/pairing, remote audio streaming, arbitrary Android system toggles, and multi-device group actions are not included in this build. Android does not permit ordinary apps to silently control protected system settings; these require platform-supported flows or special device-owner privileges.
+- Screen capture and playback-audio capture are opt-in. Android requires MediaProjection consent and RECORD_AUDIO permission; applications can opt out of playback capture, so some audio will not be available. It stops when Android revokes the capture session.
+- Bluetooth bootstrap/pairing and arbitrary Android system toggles are not included in this build. Group clipboard and file sending are supported for saved devices. Android does not permit ordinary apps to silently control protected system settings; these require platform-supported flows or special device-owner privileges.
 - The local listener is tied to the app process. Keep OmniLink open during transfer/screen viewing; stop the server when finished.
 
 ## Build

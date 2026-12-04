@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.wifi.WifiManager
 import android.os.BatteryManager
 import android.os.Bundle
@@ -51,6 +52,9 @@ class MainActivity : ComponentActivity() {
             prefs.edit().putString("device_id", it).apply()
         }
     }
+    private val audioPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ ->
+        launchCaptureConsent()
+    }
     private val captureLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == RESULT_OK && result.data != null) {
             val serviceIntent = Intent(this, ScreenProjectionService::class.java)
@@ -97,6 +101,14 @@ class MainActivity : ComponentActivity() {
     private fun stopServer() { server?.stop(); server = null }
 
     private fun requestScreenShare() {
+        if (android.os.Build.VERSION.SDK_INT >= 29 && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            audioPermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+        } else {
+            launchCaptureConsent()
+        }
+    }
+
+    private fun launchCaptureConsent() {
         val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as android.media.projection.MediaProjectionManager
         captureLauncher.launch(manager.createScreenCaptureIntent())
     }
@@ -295,12 +307,20 @@ private class LocalServer(
                         while (!s.isClosed && running) {
                             val frame = ScreenProjectionService.latestFrame
                             if (frame != null && frame !== lastFrame) {
+                                output.write(byteArrayOf('V'.code.toByte()))
                                 output.write(ByteBuffer.allocate(4).putInt(frame.size).array())
                                 output.write(frame)
                                 output.flush()
                                 lastFrame = frame
                             }
-                            Thread.sleep(100)
+                            val audio = ScreenProjectionService.audioQueue.poll()
+                            if (audio != null) {
+                                output.write(byteArrayOf('A'.code.toByte()))
+                                output.write(ByteBuffer.allocate(4).putInt(audio.size).array())
+                                output.write(audio)
+                                output.flush()
+                            }
+                            Thread.sleep(15)
                         }
                     }
                     else -> reply("ERR|Unknown command")

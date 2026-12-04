@@ -40,7 +40,7 @@ Each connection handles one command after authentication.
 - LISTFILES → OK|LIST|<count>, followed by <name-b64>|<size>|<modified-ms> per file
 - FILE then <filename>|<size> then exactly that many bytes → OK|FILE|<name-b64>
 - GETFILE|<name-b64> → OK|FILE|<size>|<name-b64> then exactly that many bytes
-- SCREEN → OK|SCREEN, then repeated 4-byte big-endian image length + JPEG bytes. The stream ends when either peer closes the connection or sharing is stopped.
+- SCREEN → OK|SCREEN, then repeated packets: one type byte (V for video or A for audio), 4-byte big-endian payload length, and payload bytes. Video payloads are JPEG images. Audio payloads are 44.1 kHz, stereo, signed PCM16. Audio packets are attempted only when RECORD_AUDIO permission is granted and the source application allows playback capture. The stream ends when either peer closes the connection or sharing is stopped.
 
 The maximum supported file size is 1 GiB. Clipboard payloads are limited to 1 MB.
 
@@ -48,5 +48,5 @@ The maximum supported file size is 1 GiB. Clipboard payloads are limited to 1 MB
 
 - Clipboard retrieval is subject to Android foreground and clipboard privacy rules.
 - Screen capture requires an Android MediaProjection consent prompt and runs in a foreground service with an ongoing notification.
-- Screen capture currently sends JPEG frames; remote audio is not part of protocol revision 1.
+- Screen capture sends JPEG frames. On Android 10+ it also attempts to capture media/game playback audio, which is subject to RECORD_AUDIO consent and the source app playback-capture policy.
 - Bluetooth LE bootstrap, TLS encryption, remote Android system controls and grouped multi-device actions remain future work.

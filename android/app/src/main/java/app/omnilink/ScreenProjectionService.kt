@@ -5,12 +5,17 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
+import android.content.pm.PackageManager
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.ImageReader
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.AudioPlaybackCaptureConfiguration
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
@@ -20,6 +25,7 @@ import android.os.IBinder
 import android.util.DisplayMetrics
 import android.view.WindowManager
 import java.io.ByteArrayOutputStream
+import java.util.concurrent.ConcurrentLinkedQueue
 
 class ScreenProjectionService : Service() {
     companion object {
@@ -28,12 +34,15 @@ class ScreenProjectionService : Service() {
         const val ACTION_STOP = "app.omnilink.STOP_SCREEN"
         @Volatile var latestFrame: ByteArray? = null
         @Volatile var active: Boolean = false
+        val audioQueue = ConcurrentLinkedQueue<ByteArray>()
     }
 
     private var projection: MediaProjection? = null
     private var reader: ImageReader? = null
     private var virtualDisplay: VirtualDisplay? = null
     private var worker: HandlerThread? = null
+    private var audioRecord: AudioRecord? = null
+    private var audioThread: Thread? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
@@ -94,11 +103,58 @@ class ScreenProjectionService : Service() {
                 }
             }, handler)
             active = true
+            startAudioCapture(projection!!)
         } catch (_: Exception) {
             stopCapture()
             stopSelf()
         }
         return START_NOT_STICKY
+    }
+
+
+    private fun startAudioCapture(mediaProjection: MediaProjection) {
+        if (Build.VERSION.SDK_INT < 29 || checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
+        try {
+            val sampleRate = 44100
+            val channelMask = AudioFormat.CHANNEL_IN_STEREO
+            val encoding = AudioFormat.ENCODING_PCM_16BIT
+            val audioFormat = AudioFormat.Builder()
+                .setEncoding(encoding)
+                .setSampleRate(sampleRate)
+                .setChannelMask(channelMask)
+                .build()
+            val captureConfig = AudioPlaybackCaptureConfiguration.Builder(mediaProjection)
+                .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
+                .addMatchingUsage(AudioAttributes.USAGE_GAME)
+                .build()
+            val minBuffer = AudioRecord.getMinBufferSize(sampleRate, channelMask, encoding).coerceAtLeast(8192)
+            val recorder = AudioRecord.Builder()
+                .setAudioFormat(audioFormat)
+                .setBufferSizeInBytes(minBuffer * 2)
+                .setAudioPlaybackCaptureConfig(captureConfig)
+                .build()
+            if (recorder.state != AudioRecord.STATE_INITIALIZED) {
+                recorder.release()
+                return
+            }
+            recorder.startRecording()
+            audioRecord = recorder
+            audioThread = Thread({
+                val buffer = ByteArray(8192)
+                while (active && !Thread.currentThread().isInterrupted) {
+                    val count = try { recorder.read(buffer, 0, buffer.size, AudioRecord.READ_BLOCKING) } catch (_: Exception) { -1 }
+                    if (count > 0) {
+                        audioQueue.offer(buffer.copyOf(count))
+                        while (audioQueue.size > 120) audioQueue.poll()
+                    } else {
+                        try { Thread.sleep(10) } catch (_: InterruptedException) { break }
+                    }
+                }
+            }, "OmniLink-Audio").apply { start() }
+        } catch (_: Exception) {
+            try { audioRecord?.release() } catch (_: Exception) { }
+            audioRecord = null
+        }
     }
 
     private fun createChannel() {
@@ -120,6 +176,12 @@ class ScreenProjectionService : Service() {
     private fun stopCapture() {
         active = false
         latestFrame = null
+        audioQueue.clear()
+        try { audioRecord?.stop() } catch (_: Exception) { }
+        try { audioRecord?.release() } catch (_: Exception) { }
+        audioRecord = null
+        try { audioThread?.interrupt() } catch (_: Exception) { }
+        audioThread = null
         try { virtualDisplay?.release() } catch (_: Exception) { }
         virtualDisplay = null
         try { reader?.close() } catch (_: Exception) { }
