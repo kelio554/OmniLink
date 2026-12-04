@@ -3,6 +3,7 @@ package app.omnilink
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.pm.PackageManager
@@ -43,6 +44,7 @@ class ScreenProjectionService : Service() {
     private var worker: HandlerThread? = null
     private var audioRecord: AudioRecord? = null
     private var audioThread: Thread? = null
+    @Volatile private var stopping = false
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
@@ -51,7 +53,11 @@ class ScreenProjectionService : Service() {
             return START_NOT_STICKY
         }
         createChannel()
-        startForeground(43824, buildNotification())
+        if (Build.VERSION.SDK_INT >= 29) {
+            startForeground(43824, buildNotification(), android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+        } else {
+            startForeground(43824, buildNotification())
+        }
         val resultCode = intent?.getIntExtra(EXTRA_RESULT_CODE, 0) ?: 0
         @Suppress("DEPRECATION")
         val data = intent?.getParcelableExtra<Intent>(EXTRA_RESULT_DATA)
@@ -72,7 +78,7 @@ class ScreenProjectionService : Service() {
             reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 3)
             projection?.registerCallback(object : MediaProjection.Callback() {
                 override fun onStop() {
-                    stopCapture()
+                    stopCapture(fromProjectionCallback = true)
                     stopSelf()
                 }
             }, handler)
@@ -166,31 +172,44 @@ class ScreenProjectionService : Service() {
 
     private fun buildNotification(): Notification {
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, "omnilink_screen") else Notification.Builder(this)
+        val stopIntent = Intent(this, ScreenProjectionService::class.java).setAction(ACTION_STOP)
+        val stopPending = PendingIntent.getService(this, 43824, stopIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         return builder.setContentTitle("OmniLink screen sharing")
-            .setContentText("Your screen is being shared on the local network.")
+            .setContentText("Your screen/audio is being shared on the local network.")
             .setSmallIcon(android.R.drawable.ic_menu_view)
+            .addAction(android.R.drawable.ic_media_pause, "Stop sharing", stopPending)
             .setOngoing(true)
             .build()
     }
 
-    private fun stopCapture() {
-        active = false
-        latestFrame = null
-        audioQueue.clear()
-        try { audioRecord?.stop() } catch (_: Exception) { }
-        try { audioRecord?.release() } catch (_: Exception) { }
-        audioRecord = null
-        try { audioThread?.interrupt() } catch (_: Exception) { }
-        audioThread = null
-        try { virtualDisplay?.release() } catch (_: Exception) { }
-        virtualDisplay = null
-        try { reader?.close() } catch (_: Exception) { }
-        reader = null
-        try { projection?.stop() } catch (_: Exception) { }
-        projection = null
-        try { worker?.quitSafely() } catch (_: Exception) { }
-        worker = null
-        if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE) else stopForeground(true)
+    @Synchronized
+    private fun stopCapture(fromProjectionCallback: Boolean = false) {
+        if (stopping) return
+        stopping = true
+        try {
+            active = false
+            latestFrame = null
+            audioQueue.clear()
+            try { audioRecord?.stop() } catch (_: Exception) { }
+            try { audioRecord?.release() } catch (_: Exception) { }
+            audioRecord = null
+            try { audioThread?.interrupt() } catch (_: Exception) { }
+            audioThread = null
+            try { virtualDisplay?.release() } catch (_: Exception) { }
+            virtualDisplay = null
+            try { reader?.close() } catch (_: Exception) { }
+            reader = null
+            val oldProjection = projection
+            projection = null
+            if (!fromProjectionCallback) {
+                try { oldProjection?.stop() } catch (_: Exception) { }
+            }
+            try { worker?.quitSafely() } catch (_: Exception) { }
+            worker = null
+            if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE) else stopForeground(true)
+        } finally {
+            stopping = false
+        }
     }
 
     override fun onDestroy() { stopCapture(); super.onDestroy() }

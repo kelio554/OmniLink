@@ -1,5 +1,7 @@
 using Microsoft.Win32;
 using NAudio.Wave;
+using System.Buffers.Binary;
+using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Net;
@@ -18,6 +20,8 @@ public sealed class DeviceProfile
     public string Name { get; set; } = "Android device";
     public string Ip { get; set; } = "";
     public string DeviceId { get; set; } = "";
+    public string AvatarPath { get; set; } = "";
+    public string LastStatus { get; set; } = "Not checked";
     public string DisplayName => Name + "  •  " + Ip;
 }
 
@@ -43,6 +47,12 @@ public partial class MainWindow : Window
     private Task? _screenTask;
     private WaveOutEvent? _audioOutput;
     private BufferedWaveProvider? _audioBuffer;
+    private TcpClient? _pcAudioClient;
+    private WasapiLoopbackCapture? _pcAudioCapture;
+    private CancellationTokenSource? _pcAudioCancellation;
+    private Task? _pcAudioTask;
+    private readonly ConcurrentQueue<byte[]> _pcAudioPackets = new();
+    private readonly SemaphoreSlim _pcAudioSignal = new(0);
 
     public MainWindow()
     {
@@ -125,6 +135,7 @@ public partial class MainWindow : Window
             if (items == null) return;
             foreach (var item in items.Where(x => !string.IsNullOrWhiteSpace(x.Ip)))
                 _devices.Add(item);
+            if (_devices.Count > 0) DevicesBox.SelectedIndex = 0;
         }
         catch { ActivityText.Text = "Saved device profiles could not be read; new connections are still available."; }
     }
@@ -151,6 +162,7 @@ public partial class MainWindow : Window
         existing.Ip = ip;
         if (!string.IsNullOrWhiteSpace(deviceId)) existing.DeviceId = deviceId;
         DevicesBox.SelectedItem = existing;
+        LoadSelectedAvatar(existing);
         SaveProfiles();
     }
 
@@ -193,7 +205,61 @@ public partial class MainWindow : Window
 
     private void DevicesBox_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
     {
-        if (DevicesBox.SelectedItem is DeviceProfile profile) IpBox.Text = profile.Ip;
+        if (DevicesBox.SelectedItem is DeviceProfile profile)
+        {
+            IpBox.Text = profile.Ip;
+            LoadSelectedAvatar(profile);
+        }
+    }
+
+    private void LoadSelectedAvatar(DeviceProfile profile)
+    {
+        SelectedDeviceName.Text = profile.Name;
+        try
+        {
+            if (File.Exists(profile.AvatarPath))
+            {
+                var image = new BitmapImage();
+                image.BeginInit();
+                image.CacheOption = BitmapCacheOption.OnLoad;
+                image.UriSource = new Uri(profile.AvatarPath);
+                image.EndInit();
+                image.Freeze();
+                DeviceAvatar.Source = image;
+            }
+            else DeviceAvatar.Source = null;
+        }
+        catch { DeviceAvatar.Source = null; }
+    }
+
+    private void SetProfileImage_Click(object sender, RoutedEventArgs e)
+    {
+        if (DevicesBox.SelectedItem is not DeviceProfile profile)
+        {
+            MessageBox.Show("Discover or select a saved phone first.", "OmniLink");
+            return;
+        }
+        var dialog = new OpenFileDialog
+        {
+            Title = "Choose a device profile image",
+            Filter = "Images|*.png;*.jpg;*.jpeg;*.bmp;*.gif|All files|*.*"
+        };
+        if (dialog.ShowDialog() != true) return;
+        try
+        {
+            string profileDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "OmniLink", "profiles");
+            Directory.CreateDirectory(profileDir);
+            string extension = Path.GetExtension(dialog.FileName).ToLowerInvariant();
+            if (extension is not (".png" or ".jpg" or ".jpeg" or ".bmp" or ".gif"))
+                throw new IOException("Choose a PNG, JPG, BMP or GIF image.");
+            string safeId = string.IsNullOrWhiteSpace(profile.DeviceId) ? profile.Ip.Replace('.', '_') : profile.DeviceId;
+            string target = Path.Combine(profileDir, safeId + extension);
+            File.Copy(dialog.FileName, target, true);
+            profile.AvatarPath = target;
+            SaveProfiles();
+            LoadSelectedAvatar(profile);
+        }
+        catch (Exception ex) { MessageBox.Show(ex.Message, "Profile image", MessageBoxButton.OK, MessageBoxImage.Error); }
     }
 
     private async void Connect_Click(object sender, RoutedEventArgs e)
@@ -256,6 +322,54 @@ public partial class MainWindow : Window
             ActivityText.Text = "Clipboard text sent to Android.";
         }
         catch (Exception ex) { MessageBox.Show(ex.Message, "Clipboard transfer", MessageBoxButton.OK, MessageBoxImage.Error); }
+    }
+
+    private async void RefreshAllDevices_Click(object sender, RoutedEventArgs e)
+    {
+        if (_devices.Count == 0)
+        {
+            GroupStatusText.Text = "Discover and save devices first.";
+            return;
+        }
+        string originalIp = IpBox.Text;
+        string originalPin = _pin;
+        var lines = new List<string>();
+        foreach (var profile in _devices.ToList())
+        {
+            var dialog = new PinDialog(profile.Name) { Owner = this };
+            if (dialog.ShowDialog() != true)
+            {
+                profile.LastStatus = "Skipped";
+                lines.Add(profile.Name + ": skipped");
+                continue;
+            }
+            try
+            {
+                IpBox.Text = profile.Ip;
+                _pin = dialog.PinValue;
+                var (client, stream) = await OpenAuthenticatedAsync();
+                using (client)
+                {
+                    await WriteLineAsync(stream, "STATUS");
+                    string response = await ReadLineAsync(stream);
+                    var fields = response.Split('|');
+                    if (fields.Length < 9 || fields[0] != "OK" || fields[1] != "STATUS") throw new IOException(response);
+                    string name = DecodeBase64Url(fields[2]);
+                    profile.Name = name;
+                    profile.LastStatus = fields[3] + "% battery, " + (bool.TryParse(fields[6], out bool charging) && charging ? "charging" : "not charging");
+                    lines.Add(name + " (" + profile.Ip + "): " + profile.LastStatus);
+                }
+            }
+            catch (Exception ex)
+            {
+                profile.LastStatus = "Unavailable";
+                lines.Add(profile.Name + " (" + profile.Ip + "): " + ex.Message);
+            }
+        }
+        IpBox.Text = originalIp;
+        _pin = originalPin;
+        SaveProfiles();
+        GroupStatusText.Text = string.Join(Environment.NewLine, lines);
     }
 
     private async void SendClipboardToAll_Click(object sender, RoutedEventArgs e)
@@ -440,6 +554,101 @@ public partial class MainWindow : Window
         catch (Exception ex) { FileStatus.Text = "Download failed: " + ex.Message; }
     }
 
+    private async void StartPcAudio_Click(object sender, RoutedEventArgs e)
+    {
+        if (_pcAudioClient != null) return;
+        try
+        {
+            var capture = new WasapiLoopbackCapture();
+            var format = capture.WaveFormat;
+            int audioBits = format.Encoding == WaveFormatEncoding.IeeeFloat ? 32 : format.BitsPerSample;
+            if (format.Channels is < 1 or > 2 || audioBits is not (16 or 32) || (audioBits == 32 && format.Encoding != WaveFormatEncoding.IeeeFloat))
+                throw new IOException("This playback device format is not supported. Use mono/stereo PCM16 or float32 audio.");
+            var connection = await OpenAuthenticatedAsync();
+            await WriteLineAsync(connection.Stream, "AUDIO_IN|" + format.SampleRate + "|" + format.Channels + "|" + audioBits);
+            string response = await ReadLineAsync(connection.Stream);
+            if (response != "OK|AUDIO_IN")
+            {
+                connection.Client.Dispose();
+                capture.Dispose();
+                throw new IOException(response);
+            }
+            _pcAudioClient = connection.Client;
+            _pcAudioCapture = capture;
+            _pcAudioCancellation = new CancellationTokenSource();
+            while (_pcAudioSignal.Wait(0)) { }
+            while (_pcAudioPackets.TryDequeue(out _)) { }
+            capture.DataAvailable += (_, args) =>
+            {
+                if (args.BytesRecorded <= 0 || _pcAudioCancellation?.IsCancellationRequested == true) return;
+                var packet = new byte[args.BytesRecorded];
+                Buffer.BlockCopy(args.Buffer, 0, packet, 0, args.BytesRecorded);
+                if (_pcAudioPackets.Count < 100)
+                {
+                    _pcAudioPackets.Enqueue(packet);
+                    try { _pcAudioSignal.Release(); } catch (SemaphoreFullException) { }
+                }
+            };
+            capture.RecordingStopped += (_, args) =>
+            {
+                if (args.Exception != null)
+                    Dispatcher.Invoke(() => ActivityText.Text = "PC audio capture stopped: " + args.Exception.Message);
+            };
+            _pcAudioTask = Task.Run(() => PcAudioSendLoopAsync(connection.Stream, _pcAudioCancellation.Token));
+            capture.StartRecording();
+            ActivityText.Text = "Streaming Windows playback audio to the Android phone.";
+        }
+        catch (Exception ex)
+        {
+            await StopPcAudioInternalAsync();
+            MessageBox.Show(ex.Message, "PC audio streaming", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private async Task PcAudioSendLoopAsync(NetworkStream stream, CancellationToken token)
+    {
+        try
+        {
+            while (!token.IsCancellationRequested)
+            {
+                await _pcAudioSignal.WaitAsync(token);
+                if (!_pcAudioPackets.TryDequeue(out var packet)) continue;
+                byte[] header = new byte[4];
+                BinaryPrimitives.WriteInt32BigEndian(header, packet.Length);
+                await stream.WriteAsync(header, token);
+                await stream.WriteAsync(packet, token);
+                await stream.FlushAsync(token);
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            if (!token.IsCancellationRequested)
+                await Dispatcher.InvokeAsync(() => ActivityText.Text = "PC audio stream ended: " + ex.Message);
+        }
+    }
+
+    private async void StopPcAudio_Click(object sender, RoutedEventArgs e) => await StopPcAudioInternalAsync();
+
+    private async Task StopPcAudioInternalAsync()
+    {
+        try { _pcAudioCancellation?.Cancel(); } catch { }
+        try { _pcAudioCapture?.StopRecording(); } catch { }
+        try { _pcAudioClient?.Close(); } catch { }
+        try { _pcAudioCapture?.Dispose(); } catch { }
+        if (_pcAudioTask != null)
+        {
+            try { await _pcAudioTask.WaitAsync(TimeSpan.FromSeconds(2)); } catch { }
+        }
+        _pcAudioTask = null;
+        _pcAudioClient = null;
+        _pcAudioCapture = null;
+        _pcAudioCancellation?.Dispose();
+        _pcAudioCancellation = null;
+        while (_pcAudioPackets.TryDequeue(out _)) { }
+        while (_pcAudioSignal.Wait(0)) { }
+    }
+
     private async void StartScreen_Click(object sender, RoutedEventArgs e)
     {
         await StopScreenInternalAsync();
@@ -564,6 +773,7 @@ public partial class MainWindow : Window
     protected override async void OnClosed(EventArgs e)
     {
         await StopScreenInternalAsync();
+        await StopPcAudioInternalAsync();
         base.OnClosed(e);
     }
 }
@@ -587,7 +797,7 @@ public sealed class PinDialog : Window
         panel.Children.Add(new System.Windows.Controls.TextBlock { Text = "Enter the six-digit PIN shown on " + deviceName + ".", TextWrapping = TextWrapping.Wrap });
         panel.Children.Add(_input);
         var button = new System.Windows.Controls.Button { Content = "Verify and connect", Padding = new Thickness(12, 8, 12, 8), HorizontalAlignment = HorizontalAlignment.Right };
-        button.Click += (_, _) => { if (_input.Text.Length == 6) DialogResult = true; };
+        button.Click += (_, _) => { if (_input.Text.Length == 6 && _input.Text.All(char.IsDigit)) DialogResult = true; };
         panel.Children.Add(button);
         Content = panel;
     }

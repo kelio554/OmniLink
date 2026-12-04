@@ -10,6 +10,9 @@ import android.os.BatteryManager
 import android.os.Bundle
 import android.os.Environment
 import android.os.StatFs
+import android.media.AudioFormat
+import android.media.AudioTrack
+import android.media.AudioAttributes
 import android.text.format.Formatter
 import android.util.Base64
 import androidx.activity.ComponentActivity
@@ -34,13 +37,13 @@ import java.net.Socket
 import java.nio.ByteBuffer
 import java.util.UUID
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 import java.security.SecureRandom
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 import kotlin.concurrent.thread
 
 class MainActivity : ComponentActivity() {
-    private var server: LocalServer? = null
     private val prefs by lazy { getSharedPreferences("omnilink", MODE_PRIVATE) }
     private val pin: String by lazy {
         prefs.getString("pin", null) ?: (100000..999999).random().toString().also {
@@ -69,7 +72,7 @@ class MainActivity : ComponentActivity() {
         val savedName = prefs.getString("device_name", android.os.Build.MODEL ?: "Android device") ?: "Android device"
         setContent {
             OmniLinkApp(
-                pin, deviceId, savedName, localIp(),
+                pin, deviceId, savedName, localIp(), LanServerService.isRunning,
                 { startServer() }, { stopServer() }, { copyText(it) },
                 { saveName(it) }, { requestScreenShare() }, { stopScreenShare() }
             )
@@ -89,16 +92,17 @@ class MainActivity : ComponentActivity() {
     private fun saveName(value: String) {
         val clean = value.trim().take(40).ifBlank { "Android device" }
         prefs.edit().putString("device_name", clean).apply()
-        server?.deviceName = clean
+        LanServerService.updateDeviceName(clean)
     }
 
     private fun startServer() {
-        if (server?.running == true) return
-        val name = prefs.getString("device_name", android.os.Build.MODEL ?: "Android device") ?: "Android device"
-        server = LocalServer(this, pin, deviceId, name).also { it.start() }
+        if (LanServerService.isRunning) return
+        startForegroundService(Intent(this, LanServerService::class.java).setAction(LanServerService.ACTION_START))
     }
 
-    private fun stopServer() { server?.stop(); server = null }
+    private fun stopServer() {
+        stopService(Intent(this, LanServerService::class.java))
+    }
 
     private fun requestScreenShare() {
         if (android.os.Build.VERSION.SDK_INT >= 29 && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -117,10 +121,10 @@ class MainActivity : ComponentActivity() {
         startService(Intent(this, ScreenProjectionService::class.java).setAction(ScreenProjectionService.ACTION_STOP))
     }
 
-    override fun onDestroy() { stopServer(); super.onDestroy() }
+    override fun onDestroy() { super.onDestroy() }
 }
 
-private class LocalServer(
+internal class LocalServer(
     private val context: Context,
     private val pin: String,
     private val deviceId: String,
@@ -129,12 +133,13 @@ private class LocalServer(
     @Volatile var running = false
     private var socketServer: ServerSocket? = null
     private var discoverySocket: DatagramSocket? = null
+    private val authFailures = ConcurrentHashMap<String, Pair<Int, Long>>()
 
     fun start() {
+        socketServer = ServerSocket(43821)
+        running = true
         thread(name = "OmniLink-LAN") {
             try {
-                socketServer = ServerSocket(43821)
-                running = true
                 while (running) {
                     val client = socketServer?.accept() ?: break
                     thread(name = "OmniLink-client") { handle(client) }
@@ -155,7 +160,7 @@ private class LocalServer(
                             discoverySocket?.send(DatagramPacket(response, response.size, packet.address, packet.port))
                         }
                     } catch (_: java.net.SocketTimeoutException) {
-                        if (!running && socketServer == null) break
+                        if (!running) break
                     }
                 }
             } catch (_: Exception) { }
@@ -222,14 +227,24 @@ private class LocalServer(
                 output.flush()
             }
             try {
+                val peerIp = s.inetAddress.hostAddress ?: "unknown"
+                val now = System.currentTimeMillis()
+                val previous = authFailures[peerIp]
+                if (previous != null && now - previous.second < 60000L && previous.first >= 5) {
+                    reply("ERR|Too many authentication attempts; wait one minute")
+                    return
+                }
                 val nonce = ByteArray(24).also { SecureRandom().nextBytes(it) }
                 reply("CHALLENGE|" + encodeBytes(nonce))
                 val auth = readLine(input).split("|", limit = 2)
                 val expected = hmacProof(nonce)
                 if (auth.size != 2 || auth[0] != "AUTH" || !MessageDigest.isEqual(auth[1].toByteArray(), expected.toByteArray())) {
+                    val count = if (previous == null || now - previous.second >= 60000L) 1 else previous.first + 1
+                    authFailures[peerIp] = Pair(count, if (previous == null || now - previous.second >= 60000L) now else previous.second)
                     reply("ERR|Authentication failed")
                     return
                 }
+                authFailures.remove(peerIp)
                 reply("OK|AUTH")
                 val command = readLine(input)
                 when {
@@ -300,8 +315,63 @@ private class LocalServer(
                         }
                         reply("OK|FILE|" + encode(name))
                     }
+                    command.startsWith("AUDIO_IN|") -> {
+                        val parts = command.split("|")
+                        if (parts.size != 4) { reply("ERR|Invalid audio format"); return }
+                        val sampleRate = parts[1].toIntOrNull() ?: 0
+                        val channels = parts[2].toIntOrNull() ?: 0
+                        val encodingBits = parts[3].toIntOrNull() ?: 0
+                        if (sampleRate !in 8000..96000 || channels !in 1..2 || encodingBits !in listOf(16, 32)) {
+                            reply("ERR|Unsupported audio format"); return
+                        }
+                        val channelMask = if (channels == 1) AudioFormat.CHANNEL_OUT_MONO else AudioFormat.CHANNEL_OUT_STEREO
+                        val encoding = if (encodingBits == 32) AudioFormat.ENCODING_PCM_FLOAT else AudioFormat.ENCODING_PCM_16BIT
+                        val format = AudioFormat.Builder().setSampleRate(sampleRate).setChannelMask(channelMask).setEncoding(encoding).build()
+                        val minBuffer = AudioTrack.getMinBufferSize(sampleRate, channelMask, encoding).coerceAtLeast(8192)
+                        val track = AudioTrack.Builder()
+                            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+                            .setAudioFormat(format)
+                            .setBufferSizeInBytes(minBuffer * 2)
+                            .setTransferMode(AudioTrack.MODE_STREAM)
+                            .build()
+                        if (track.state != AudioTrack.STATE_INITIALIZED) { track.release(); reply("ERR|Audio output unavailable"); return }
+                        reply("OK|AUDIO_IN")
+                        s.soTimeout = 0
+                        try {
+                            track.play()
+                            while (running && !s.isClosed) {
+                                val header = ByteArray(4)
+                                val first = input.read()
+                                if (first < 0) break
+                                header[0] = first.toByte()
+                                val remaining = readExact(input, 3)
+                                remaining.copyInto(header, 1)
+                                val length = ByteBuffer.wrap(header).int
+                                if (length == 0) break
+                                if (length !in 1..262144 || length % (channels * (encodingBits / 8)) != 0) throw IllegalStateException("Invalid audio packet size")
+                                val payload = readExact(input, length)
+                                var offset = 0
+                                while (offset < payload.size) {
+                                    val written = if (encodingBits == 32) {
+                                        val floatBuffer = ByteBuffer.wrap(payload, offset, payload.size - offset).order(java.nio.ByteOrder.nativeOrder()).asFloatBuffer()
+                                        val floats = FloatArray(floatBuffer.remaining())
+                                        floatBuffer.get(floats)
+                                        track.write(floats, 0, floats.size, AudioTrack.WRITE_BLOCKING) * 4
+                                    } else {
+                                        track.write(payload, offset, payload.size - offset, AudioTrack.WRITE_BLOCKING)
+                                    }
+                                    if (written <= 0) break
+                                    offset += written
+                                }
+                            }
+                        } finally {
+                            try { track.pause(); track.flush(); track.stop() } catch (_: Exception) { }
+                            track.release()
+                        }
+                    }
                     command == "SCREEN" -> {
                         if (!ScreenProjectionService.active) { reply("ERR|Screen sharing is not active on the phone"); return }
+                        ScreenProjectionService.audioQueue.clear()
                         reply("OK|SCREEN")
                         var lastFrame: ByteArray? = null
                         while (!s.isClosed && running) {
@@ -334,12 +404,12 @@ private class LocalServer(
 
 @Composable
 private fun OmniLinkApp(
-    pin: String, deviceId: String, initialName: String, ip: String,
+    pin: String, deviceId: String, initialName: String, ip: String, initialRunning: Boolean,
     onStart: () -> Unit, onStop: () -> Unit, onClipboard: (String) -> Unit,
     onSaveName: (String) -> Unit, onStartScreen: () -> Unit, onStopScreen: () -> Unit
 ) {
     var dark by remember { mutableStateOf(true) }
-    var running by remember { mutableStateOf(false) }
+    var running by remember { mutableStateOf(initialRunning) }
     var clipText by remember { mutableStateOf("") }
     var name by remember { mutableStateOf(initialName) }
     var notice by remember { mutableStateOf("Ready. Start the local server to connect.") }
@@ -376,9 +446,9 @@ private fun OmniLinkApp(
                         Spacer(Modifier.height(14.dp))
                         Button(onClick = {
                             if (running) { onStop(); running = false; notice = "Local server stopped." }
-                            else { onStart(); running = true; notice = "LAN server started. PCs on the same Wi-Fi can discover this phone." }
+                            else { onStart(); running = true; notice = "Background local service started. You can switch apps; the notification shows it is active." }
                         }, modifier = Modifier.fillMaxWidth()) { Text(if (running) "Stop local connection" else "Start local connection") }
-                        Text("Keep OmniLink open while connected. Stop the server when finished.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("The local service continues while OmniLink is in the background. Android shows a persistent notification; stop it here when finished.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 Spacer(Modifier.height(16.dp))
@@ -408,8 +478,8 @@ private fun OmniLinkApp(
                     2 -> {
                         Text("Screen sharing", style = MaterialTheme.typography.titleLarge)
                         Text("Android shows a system confirmation before any screen content is shared. The PC can view the stream after approval.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 8.dp))
-                        Button(onClick = { onStartScreen(); notice = "Approve the Android screen-capture prompt to begin." }, modifier = Modifier.fillMaxWidth()) { Text("Start screen sharing") }
-                        OutlinedButton(onClick = { onStopScreen(); screenActive = false; notice = "Screen sharing stopped." }, modifier = Modifier.fillMaxWidth()) { Text("Stop screen sharing") }
+                        Button(onClick = { onStartScreen(); screenActive = true; notice = "Approve Android screen capture and audio prompts to begin." }, enabled = !screenActive, modifier = Modifier.fillMaxWidth()) { Text("Start screen sharing") }
+                        OutlinedButton(onClick = { onStopScreen(); screenActive = false; notice = "Screen sharing stopped." }, enabled = screenActive, modifier = Modifier.fillMaxWidth()) { Text("Stop screen sharing") }
                     }
                     else -> {
                         Text("Privacy & connection", style = MaterialTheme.typography.titleLarge)

@@ -1,0 +1,18 @@
+# Android / Gradle
+.gradle/
+**/build/
+local.properties
+
+# Windows / .NET
+**/bin/
+**/obj/
+
+# Local release artifacts
+release/
+dist/
+
+# IDE
+.idea/
+.vscode/
+*.user
+*.suo

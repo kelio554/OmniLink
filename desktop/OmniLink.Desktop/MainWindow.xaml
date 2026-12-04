@@ -24,7 +24,8 @@
  <TabItem Header="Overview">
   <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="8,18">
    <TextBlock Text="Your workspace" FontSize="24" FontWeight="SemiBold"/>
-   <TextBlock Text="Manage trusted devices directly over your local network." Foreground="#97A3B6" Margin="0,5,0,18"/>
+   <StackPanel Orientation="Horizontal" Margin="0,8,0,14"><Border Width="76" Height="76" CornerRadius="38" Background="#303B4D" ClipToBounds="True"><Image x:Name="DeviceAvatar" Stretch="UniformToFill"/></Border><StackPanel VerticalAlignment="Center" Margin="14,0,0,0"><TextBlock x:Name="SelectedDeviceName" Text="No phone selected" FontSize="18" FontWeight="SemiBold"/><TextBlock Text="Saved device profile" Foreground="#97A3B6" FontSize="12"/></StackPanel></StackPanel>
+   <TextBlock Text="Manage trusted devices directly over your local network." Foreground="#97A3B6" Margin="0,0,0,18"/>
    <UniformGrid Columns="3">
     <Border Background="#1A202B" CornerRadius="12" Padding="18" Margin="0,0,12,0"><StackPanel><TextBlock Text="CONNECTION" Foreground="#95A1B4" FontSize="10"/><TextBlock x:Name="ConnectionValue" Text="Offline" FontSize="20" Margin="0,8,0,0"/></StackPanel></Border>
     <Border Background="#1A202B" CornerRadius="12" Padding="18" Margin="0,0,12,0"><StackPanel><TextBlock Text="PHONE BATTERY" Foreground="#95A1B4" FontSize="10"/><TextBlock x:Name="BatteryValue" Text="—" FontSize="20" Margin="0,8,0,0"/></StackPanel></Border>
@@ -51,12 +52,12 @@
  <TabItem Header="Screen share">
   <Grid Margin="18">
    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-   <StackPanel><TextBlock Text="Live phone screen" FontSize="23" FontWeight="SemiBold"/><TextBlock Text="Start screen sharing on Android and approve the system prompt, then connect here." Foreground="#9AA6B8" Margin="0,6,0,12"/><WrapPanel><Button Content="View phone screen" Click="StartScreen_Click"/><Button Content="Stop viewing" Click="StopScreen_Click"/></WrapPanel></StackPanel>
+   <StackPanel><TextBlock Text="Live phone screen" FontSize="23" FontWeight="SemiBold"/><TextBlock Text="Start screen sharing on Android and approve the system prompt, then connect here." Foreground="#9AA6B8" Margin="0,6,0,12"/><WrapPanel><Button Content="View phone screen" Click="StartScreen_Click"/><Button Content="Stop viewing" Click="StopScreen_Click"/><Button Content="Stream PC audio to phone" Click="StartPcAudio_Click"/><Button Content="Stop PC audio" Click="StopPcAudio_Click"/></WrapPanel></StackPanel>
    <Border Grid.Row="1" Background="#080A0E" CornerRadius="10" Margin="0,12,0,0" Padding="6"><Image x:Name="ScreenImage" Stretch="Uniform" /></Border>
   </Grid>
  </TabItem>
  <TabItem Header="Security">
-  <StackPanel Margin="18"><TextBlock Text="Local pairing and privacy" FontSize="23" FontWeight="SemiBold"/><TextBlock Text="Discovery broadcasts only a device name and identifier. The six-digit pairing PIN is never sent in the discovery packet. Every TCP session must authenticate before commands are accepted." Foreground="#B9C4D5" TextWrapping="Wrap" Margin="0,8,0,14"/><TextBlock Text="Use trusted private Wi-Fi only. This version does not encrypt LAN payloads, so do not use it on public or untrusted networks." Foreground="#E5B46A" TextWrapping="Wrap"/><TextBlock Text="Explorer integration can be added to the Windows current-user context menu with the included PowerShell installer." Foreground="#B9C4D5" TextWrapping="Wrap" Margin="0,14,0,0"/></StackPanel>
+  <StackPanel Margin="18"><TextBlock Text="Local pairing and privacy" FontSize="23" FontWeight="SemiBold"/><Button Content="Choose profile image for selected phone" HorizontalAlignment="Left" Margin="0,12,0,6" Click="SetProfileImage_Click"/><TextBlock Text="The device photo is stored locally in your Windows profile." Foreground="#9AA6B8" Margin="0,0,0,12"/><Button Content="Refresh status for all saved phones" HorizontalAlignment="Left" Click="RefreshAllDevices_Click"/><TextBlock x:Name="GroupStatusText" Text="No group status refresh yet." Foreground="#B9C4D5" TextWrapping="Wrap" Margin="0,12,0,0"/><TextBlock Text="Discovery broadcasts only a device name and identifier. The six-digit pairing PIN is never sent in the discovery packet. Every TCP session must authenticate before commands are accepted." Foreground="#B9C4D5" TextWrapping="Wrap" Margin="0,8,0,14"/><TextBlock Text="Use trusted private Wi-Fi only. This version does not encrypt LAN payloads, so do not use it on public or untrusted networks." Foreground="#E5B46A" TextWrapping="Wrap"/><TextBlock Text="Explorer integration can be added to the Windows current-user context menu with the included PowerShell installer." Foreground="#B9C4D5" TextWrapping="Wrap" Margin="0,14,0,0"/></StackPanel>
  </TabItem>
 </TabControl>
 <TextBlock Grid.Row="3" Text="OMNILINK  •  LOCAL-FIRST  •  TCP 43821 / UDP 43822" Foreground="#687589" FontSize="10" Margin="2,14,0,0"/>
