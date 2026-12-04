@@ -36,7 +36,7 @@
  <TabItem Header="Clipboard">
   <StackPanel Margin="18"><TextBlock Text="Share text" FontSize="23" FontWeight="SemiBold"/><TextBlock Text="Copy this text to the connected Android device." Foreground="#9AA6B8" Margin="0,6,0,12"/><TextBox x:Name="ClipboardBox" Height="170" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/><Button Content="Send to phone clipboard" Width="210" HorizontalAlignment="Left" Click="SendClipboard_Click"/></StackPanel>
  </TabItem>
- <TabItem Header="Devices & security">
+ <TabItem Header="Devices &amp; security">
   <StackPanel Margin="18"><TextBlock Text="Local pairing" FontSize="23" FontWeight="SemiBold"/><TextBlock Text="This initial transport uses a six-digit PIN displayed on the phone. Keep both devices on the same trusted Wi-Fi network." Foreground="#9AA6B8" TextWrapping="Wrap" Margin="0,8,0,14"/><TextBlock Text="Connection is direct. No cloud relay or external account is required." Foreground="#B9C4D5"/></StackPanel>
  </TabItem>
 </TabControl>
