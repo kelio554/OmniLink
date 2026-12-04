@@ -17,6 +17,13 @@ jobs:
           dotnet-version: '8.0.x'
       - name: Publish self-contained Windows app
         run: dotnet publish desktop/OmniLink.Desktop/OmniLink.Desktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+      - name: Include Explorer integration scripts and README
+        shell: pwsh
+        run: |
+          $publish = "desktop/OmniLink.Desktop/bin/Release/net8.0-windows/win-x64/publish"
+          Copy-Item "install-explorer-menu.ps1" $publish
+          Copy-Item "uninstall-explorer-menu.ps1" $publish
+          Copy-Item "README.md" $publish
       - uses: actions/upload-artifact@v4
         with:
           name: OmniLink-Windows-x64

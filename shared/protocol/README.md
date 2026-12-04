@@ -1,10 +1,52 @@
-# OmniLink local protocol (draft)
-- Pairing: Bluetooth LE out-of-band discovery; user-confirmed pairing; exchange public-key fingerprints.
-- Transport: direct LAN TCP with TLS 1.3; mDNS advertises a service only while the app is foreground/active.
-- Authentication: per-device keypair and explicit trust; revoke pairing locally.
-- Discovery fallback: QR/manual local address. Bluetooth is not required after pairing.
-- Power: no continuous scanning; bounded discovery windows and reconnect only on network change/user activity.
-- Commands: typed, versioned JSON control messages; bulk files use framed streaming with SHA-256 verification.
-- Screen: WebRTC over LAN with explicit capture consent on each Android session.
-- Clipboard: explicit user action and configurable receive policy.
-- No cloud relay, telemetry, or inbound internet listener in the initial design.
+# OmniLink LAN protocol — implementation 0.2
+
+## Transport
+
+- TCP command/file/screen stream: port 43821.
+- UDP device discovery: port 43822.
+- Both ports are used only on the phone's local network while the Android server is running.
+- UTF-8 line framing uses LF. Binary data is sent immediately after its length header.
+- Protocol revision advertised by UDP discovery: 1.
+
+## Discovery
+
+Windows sends the UTF-8 datagram:
+
+    OMNILINK_DISCOVER
+
+Android replies to the sender with:
+
+    OMNILINK|1|43821|<device-id>|<base64url-device-name>
+
+The PIN is never included in discovery.
+
+## Authentication
+
+1. Windows opens TCP and reads CHALLENGE|<base64url-nonce>.
+2. Windows calculates HMAC-SHA256 using the UTF-8 six-digit PIN as key and nonce bytes as data.
+3. Windows sends AUTH|<base64url-hmac>.
+4. Android replies OK|AUTH or ERR|Authentication failed.
+
+A new random 24-byte nonce is generated for every TCP connection. This prevents sending the PIN directly and blocks simple proof replay. It does not encrypt later traffic and the short PIN is not a replacement for a certificate-backed secure channel.
+
+## Commands
+
+Each connection handles one command after authentication.
+
+- PING → OK|PONG
+- STATUS → OK|STATUS|<name-b64>|<battery-percent>|<free-MB>|<total-MB>|<charging-boolean>|<sdk>|<ip>
+- CLIP then <utf8-byte-length> then UTF-8 bytes → OK|CLIP
+- GETCLIP → OK|CLIP|<utf8-byte-length> followed by UTF-8 bytes
+- LISTFILES → OK|LIST|<count>, followed by <name-b64>|<size>|<modified-ms> per file
+- FILE then <filename>|<size> then exactly that many bytes → OK|FILE|<name-b64>
+- GETFILE|<name-b64> → OK|FILE|<size>|<name-b64> then exactly that many bytes
+- SCREEN → OK|SCREEN, then repeated 4-byte big-endian image length + JPEG bytes. The stream ends when either peer closes the connection or sharing is stopped.
+
+The maximum supported file size is 1 GiB. Clipboard payloads are limited to 1 MB.
+
+## Platform constraints
+
+- Clipboard retrieval is subject to Android foreground and clipboard privacy rules.
+- Screen capture requires an Android MediaProjection consent prompt and runs in a foreground service with an ongoing notification.
+- Screen capture currently sends JPEG frames; remote audio is not part of protocol revision 1.
+- Bluetooth LE bootstrap, TLS encryption, remote Android system controls and grouped multi-device actions remain future work.
