@@ -84,8 +84,8 @@ class MainActivity : ComponentActivity() {
 
     private fun localIp(): String = try {
         val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
-        Formatter.formatIpAddress(wm.connectionInfo.ipAddress).takeIf { it != "0.0.0.0" } ?: "Connect to Wi-Fi"
-    } catch (_: Exception) { "Unavailable" }
+        Formatter.formatIpAddress(wm.connectionInfo.ipAddress).takeIf { it != "0.0.0.0" } ?: "เชื่อมต่อ Wi-Fi"
+    } catch (_: Exception) { "ไม่พร้อมใช้งาน" }
 
     private fun copyText(value: String) {
         val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager

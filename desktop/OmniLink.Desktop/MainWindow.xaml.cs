@@ -17,7 +17,7 @@ namespace OmniLink.Desktop;
 
 public sealed class DeviceProfile
 {
-    public string Name { get; set; } = "Android device";
+    public string Name { get; set; } = "อุปกรณ์ Android";
     public string Ip { get; set; } = "";
     public string DeviceId { get; set; } = "";
     public string AvatarPath { get; set; } = "";
@@ -102,7 +102,7 @@ public partial class MainWindow : Window
         while (offset < count)
         {
             int read = await stream.ReadAsync(buffer.AsMemory(offset, count - offset), cancellationToken);
-            if (read == 0) throw new EndOfStreamException("The phone disconnected during data transfer.");
+            if (read == 0) throw new EndOfStreamException("อุปกรณ์ตัดการเชื่อมต่อระหว่างรับส่งข้อมูล");
             offset += read;
         }
     }
@@ -110,8 +110,8 @@ public partial class MainWindow : Window
     private async Task<(TcpClient Client, NetworkStream Stream)> OpenAuthenticatedAsync(CancellationToken cancellationToken = default)
     {
         string ip = IpBox.Text.Trim();
-        if (string.IsNullOrWhiteSpace(ip)) throw new InvalidOperationException("Discover or enter the phone's IP address first.");
-        if (!IPAddress.TryParse(ip, out _)) throw new InvalidOperationException("The IP address is not valid.");
+        if (string.IsNullOrWhiteSpace(ip)) throw new InvalidOperationException("กรุณาค้นหาหรือกรอก IP ของอุปกรณ์ก่อน");
+        if (!IPAddress.TryParse(ip, out _)) throw new InvalidOperationException("รูปแบบ IP ไม่ถูกต้อง");
         var client = new TcpClient();
         try
         {
@@ -197,7 +197,7 @@ public partial class MainWindow : Window
                 if (parts.Length != 5 || parts[0] != "OMNILINK" || parts[1] != "1") continue;
                 string ip = packet.RemoteEndPoint.Address.ToString();
                 string name;
-                try { name = DecodeBase64Url(parts[4]); } catch { name = "Android device"; }
+                try { name = DecodeBase64Url(parts[4]); } catch { name = "อุปกรณ์ Android"; }
                 RememberDevice(name, ip, parts[3]);
                 IpBox.Text = ip;
                 found++;
@@ -289,9 +289,9 @@ public partial class MainWindow : Window
                 if (parts.Length < 9 || parts[0] != "OK" || parts[1] != "STATUS")
                     throw new IOException(response);
                 string name = DecodeBase64Url(parts[2]);
-                BatteryValue.Text = parts[3] + "%";
+                BatteryValue.Text = int.TryParse(parts[3], out int battery) && battery >= 0 ? battery + "%" : "ไม่มีข้อมูล";
                 StorageValue.Text = parts[4] + " / " + parts[5] + " MB ว่าง";
-                ChargingValue.Text = bool.TryParse(parts[6], out bool charging) && charging ? "กำลังชาร์จ" : "ไม่ได้เสียบชาร์จ";
+                ChargingValue.Text = battery < 0 ? "ไม่มีข้อมูล" : (bool.TryParse(parts[6], out bool charging) && charging ? "กำลังชาร์จ" : "ไม่ได้เสียบชาร์จ");
                 PhoneNameValue.Text = name;
                 ConnectionValue.Text = "เชื่อมต่อแล้ว";
                 StatusText.Text = "เชื่อมต่อกับ " + name + " (" + IpBox.Text.Trim() + ")";
@@ -454,7 +454,7 @@ public partial class MainWindow : Window
         try
         {
             var info = new FileInfo(path);
-            if (info.Length > 1024L * 1024L * 1024L) throw new IOException("Maximum supported file size is 1 GB.");
+            if (info.Length > 1024L * 1024L * 1024L) throw new IOException("ขนาดไฟล์สูงสุดที่รองรับคือ 1 GB");
             var (client, stream) = await OpenAuthenticatedAsync();
             using (client)
             {
@@ -513,7 +513,7 @@ public partial class MainWindow : Window
                 var parts = header.Split('|');
                 if (parts.Length != 3 || parts[0] != "OK" || parts[1] != "LIST") throw new IOException(header);
                 int count = int.Parse(parts[2]);
-                if (count < 0 || count > 1000) throw new IOException("Invalid phone file list.");
+                if (count < 0 || count > 1000) throw new IOException("รายการไฟล์จากอุปกรณ์ไม่ถูกต้อง");
                 var result = new List<RemoteFileItem>();
                 for (int i = 0; i < count; i++)
                 {
@@ -547,7 +547,7 @@ public partial class MainWindow : Window
                 var parts = header.Split('|');
                 if (parts.Length != 4 || parts[0] != "OK" || parts[1] != "FILE") throw new IOException(header);
                 long size = long.Parse(parts[2]);
-                if (size < 0 || size > 1024L * 1024L * 1024L) throw new IOException("Unsupported file size.");
+                if (size < 0 || size > 1024L * 1024L * 1024L) throw new IOException("ไม่รองรับขนาดไฟล์นี้");
                 string name = DecodeBase64Url(parts[3]);
                 await using var output = new FileStream(dialog.FileName, FileMode.Create, FileAccess.Write, FileShare.None, 131072, true);
                 byte[] buffer = new byte[131072];
@@ -797,7 +797,7 @@ public sealed class PinDialog : Window
     };
     public string PinValue => _input.Text;
 
-    public PinDialog(string deviceName = "Android device")
+    public PinDialog(string deviceName = "อุปกรณ์ Android")
     {
         Title = "จับคู่กับ " + deviceName;
         Width = 340;
