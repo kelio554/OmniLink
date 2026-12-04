@@ -53,6 +53,7 @@ import java.security.SecureRandom
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 import kotlin.concurrent.thread
+import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
     private val prefs by lazy { getSharedPreferences("omnilink", MODE_PRIVATE) }
@@ -232,8 +233,8 @@ internal class LocalServer(
     private fun handle(socket: Socket) {
         socket.use { s ->
             s.soTimeout = 15000
-            val input = BufferedInputStream(s.getInputStream())
-            val output = BufferedOutputStream(s.getOutputStream())
+            var input: InputStream = BufferedInputStream(s.getInputStream())
+            var output: java.io.OutputStream = BufferedOutputStream(s.getOutputStream())
             fun reply(message: String) {
                 output.write((message + "\n").toByteArray(Charsets.UTF_8))
                 output.flush()
@@ -258,6 +259,10 @@ internal class LocalServer(
                 }
                 authFailures.remove(peerIp)
                 reply("OK|AUTH")
+                val receiveKey = SecureRecordKeys.derive(pin, nonce, "client-to-server")
+                val sendKey = SecureRecordKeys.derive(pin, nonce, "server-to-client")
+                input = BufferedInputStream(SecureRecordInputStream(input, receiveKey))
+                output = BufferedOutputStream(SecureRecordOutputStream(output, sendKey))
                 val command = readLine(input)
                 when {
                     command == "PING" -> reply("OK|PONG")
@@ -314,18 +319,29 @@ internal class LocalServer(
                         val name = File(meta[0]).name.replace(Regex("[^A-Za-z0-9._ -]"), "_").take(120).ifBlank { "received_file" }
                         val size = meta[1].toLongOrNull() ?: -1L
                         if (size !in 0..(1024L * 1024L * 1024L)) { reply("ERR|Invalid file size"); return }
-                        val target = File(transferDirectory(), name)
-                        target.outputStream().buffered().use { fileOut ->
-                            var remaining = size
-                            val buffer = ByteArray(65536)
-                            while (remaining > 0) {
-                                val count = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
-                                if (count < 0) throw IllegalStateException("Unexpected end of file")
-                                fileOut.write(buffer, 0, count)
-                                remaining -= count
+                        val directory = transferDirectory()
+                        var target = File(directory, name)
+                        val stem = File(name).nameWithoutExtension
+                        val extension = File(name).extension.let { if (it.isBlank()) "" else ".$it" }
+                        var suffix = 1
+                        while (target.exists()) { target = File(directory, "$stem ($suffix)$extension"); suffix++ }
+                        val temporary = File(directory, ".${target.name}.${UUID.randomUUID()}.partial")
+                        try {
+                            temporary.outputStream().buffered().use { fileOut ->
+                                var remaining = size
+                                val buffer = ByteArray(65536)
+                                while (remaining > 0) {
+                                    val count = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+                                    if (count < 0) throw IllegalStateException("Unexpected end of file")
+                                    if (count == 0) continue
+                                    fileOut.write(buffer, 0, count)
+                                    remaining -= count
+                                }
+                                fileOut.flush()
                             }
-                        }
-                        reply("OK|FILE|" + encode(name))
+                            java.nio.file.Files.move(temporary.toPath(), target.toPath())
+                        } finally { try { temporary.delete() } catch (_: Exception) { } }
+                        reply("OK|FILE|" + encode(target.name))
                     }
                     command.startsWith("AUDIO_IN|") -> {
                         val parts = command.split("|")
@@ -543,10 +559,15 @@ private fun OmniLinkApp(
         }
     }
 
+    val latestScan = rememberUpdatedState(scanAndConnect)
     LaunchedEffect(Unit) {
         running = true
         notice = "เปิดบริการรับการเชื่อมต่อแล้ว กำลังค้นหาอุปกรณ์ที่จับคู่ไว้"
-        scanAndConnect()
+        latestScan.value()
+        while (true) {
+            delay(30_000)
+            latestScan.value()
+        }
     }
 
     DisposableEffect(Unit) {

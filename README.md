@@ -17,7 +17,8 @@ Every destination must have OmniLink running and its local peer service enabled.
 
 - Thai-first dashboard, device name, stable device ID and six-digit pairing PIN.
 - TCP peer endpoint on port 43821 and UDP discovery responder on port 43822, running as a foreground service.
-- Search for other OmniLink devices on the local network; connect using discovered IP and the destination's PIN, or enter IP manually.
+- Search for other OmniLink devices on the local network; automatically reconnect to every previously paired device, refreshing its IP by stable device ID when available.
+- Automatic discovery/reconnection runs on app launch and every 30 seconds while the app remains open.
 - Automatically starts its incoming service and searches for peers on app launch; manually searching also reconnects to saved peers.
 - Add multiple peers for clipboard broadcast; saved peer entries persist across app restarts and are encrypted with Android Keystore.
 - Send files to one or multiple saved peers using streamed transfer (up to 1 GB; avoids loading the entire file into memory).
@@ -61,12 +62,15 @@ Files received by Android are stored in the app-specific Downloads/OmniLink fold
 
 - Pairing uses a fresh HMAC-SHA256 challenge-response; the PIN is not sent directly. Windows stores peer PINs and its host PIN using DPAPI; Android encrypts its peer list using Android Keystore.
 - The PIN is six digits and captured challenge/proof data can still be brute-forced offline. This is not a production-grade trust model.
-- LAN payloads are not encrypted in this build. Use a trusted private network only; do not forward TCP 43821 or UDP 43822 to the internet. A six-digit first-pair PIN is not a high-entropy credential; do not reuse it elsewhere.
-- Android clipboard reads can be denied when OmniLink is not foregrounded.
+- After the PIN challenge-response, TCP payloads are encrypted and authenticated with AES-256-GCM using independent client-to-server and server-to-client keys derived from the PIN and a fresh server nonce.
+- Discovery metadata (device name and ID) is broadcast on the local network. Do not forward TCP 43821 or UDP 43822 to the internet. A six-digit first-pair PIN is not a high-entropy credential; do not reuse it elsewhere.
+- All devices must be updated to this encrypted-transport release; older releases use a different protocol and cannot connect to this release.
+- Android automatically searches on app launch and retries discovery/reconnection every 30 seconds while the app is open. Windows does the same while its app is open.
+- Android clipboard reads can be denied when OmniLink is not foregrounded; clipboard access is user initiated, not silently monitored.
 - Screen capture and Android playback-audio capture require explicit user permission; some apps can opt out of playback capture.
 - Bluetooth LE bootstrap/automatic pairing and remote toggles for protected Android system settings are not implemented.
 - File transfers are streamed and limited to 1 GB per file. The receiving device needs enough free storage.
-- Android and Windows media streaming is not yet symmetric; screen/audio receive on Windows currently works with Android as the source.
+- Screen/audio sharing is user initiated. Windows can host desktop capture and audio output; Android can receive a remote screen and send permitted screen/audio capture. Android MediaProjection and microphone/playback permissions remain controlled by Android.
 
 ## Build
 

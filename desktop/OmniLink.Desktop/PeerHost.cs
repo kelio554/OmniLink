@@ -1,4 +1,5 @@
 using System.IO;
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
@@ -17,20 +18,22 @@ internal sealed class PeerHost : IDisposable
     private const int TcpPort = 43821;
     private const int DiscoveryPort = 43822;
     private readonly string _pin;
-    private readonly string _deviceId = Guid.NewGuid().ToString();
+    private readonly string _deviceId;
     private readonly string _name;
     private readonly Dispatcher _dispatcher;
     private readonly CancellationTokenSource _stop = new();
     private TcpListener? _listener;
     private UdpClient? _discovery;
+    private readonly ConcurrentDictionary<string, (int Count, DateTimeOffset Started)> _authFailures = new();
 
     public string Pin => _pin;
     public string DeviceId => _deviceId;
 
-    public PeerHost(string name, Dispatcher dispatcher, string? persistentPin = null)
+    public PeerHost(string name, Dispatcher dispatcher, string? persistentPin = null, string? persistentDeviceId = null)
     {
         _name = name;
         _dispatcher = dispatcher;
+        _deviceId = Guid.TryParse(persistentDeviceId, out var stableId) ? stableId.ToString() : Guid.NewGuid().ToString();
         _pin = persistentPin is { Length: 6 } && persistentPin.All(char.IsDigit)
             ? persistentPin
             : RandomNumberGenerator.GetInt32(100000, 1000000).ToString();
@@ -82,9 +85,16 @@ internal sealed class PeerHost : IDisposable
         using (client)
         {
             client.ReceiveTimeout = 15000;
-            NetworkStream stream = client.GetStream();
+            Stream stream = client.GetStream();
             try
             {
+                string peerIp = (client.Client.RemoteEndPoint as IPEndPoint)?.Address.ToString() ?? "unknown";
+                DateTimeOffset now = DateTimeOffset.UtcNow;
+                if (_authFailures.TryGetValue(peerIp, out var previous) && now - previous.Started < TimeSpan.FromMinutes(1) && previous.Count >= 5)
+                {
+                    await WriteLineAsync(stream, "ERR|Too many authentication attempts; wait one minute", token);
+                    return;
+                }
                 byte[] nonce = RandomNumberGenerator.GetBytes(24);
                 await WriteLineAsync(stream, "CHALLENGE|" + Encode(nonce), token);
                 string[] auth = (await ReadLineAsync(stream, token)).Split('|', 2);
@@ -94,10 +104,17 @@ internal sealed class PeerHost : IDisposable
                 catch { supplied = Array.Empty<byte>(); }
                 if (!CryptographicOperations.FixedTimeEquals(expected, supplied))
                 {
+                    _authFailures.AddOrUpdate(peerIp,
+                        _ => (1, now),
+                        (_, old) => now - old.Started >= TimeSpan.FromMinutes(1) ? (1, now) : (old.Count + 1, old.Started));
                     await WriteLineAsync(stream, "ERR|Authentication failed", token);
                     return;
                 }
+                _authFailures.TryRemove(peerIp, out _);
                 await WriteLineAsync(stream, "OK|AUTH", token);
+                stream = new SecureRecordStream(stream,
+                    SecureRecordKeys.Derive(_pin, nonce, "client-to-server"),
+                    SecureRecordKeys.Derive(_pin, nonce, "server-to-client"));
                 string command = await ReadLineAsync(stream, token);
                 switch (command)
                 {
@@ -204,21 +221,34 @@ internal sealed class PeerHost : IDisposable
                             await WriteLineAsync(stream, "ERR|Invalid file metadata", token);
                             break;
                         }
-                        string safeName = Path.GetFileName(meta[0]);
-                        string target = Path.Combine(GetTransferDirectory().FullName, safeName);
-                        await using (var output = File.Create(target))
+                        string safeName = new string(Path.GetFileName(meta[0]).Where(ch => !Path.GetInvalidFileNameChars().Contains(ch)).Take(120).ToArray());
+                        if (string.IsNullOrWhiteSpace(safeName)) safeName = "received_file";
+                        var directory = GetTransferDirectory();
+                        string target = Path.Combine(directory.FullName, safeName);
+                        string stem = Path.GetFileNameWithoutExtension(safeName);
+                        string extension = Path.GetExtension(safeName);
+                        for (int suffix = 1; File.Exists(target); suffix++)
+                            target = Path.Combine(directory.FullName, $"{stem} ({suffix}){extension}");
+                        string temporary = target + "." + Guid.NewGuid().ToString("N") + ".partial";
+                        try
                         {
-                            byte[] buffer = new byte[65536];
-                            long remaining = size;
-                            while (remaining > 0)
+                            await using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, useAsync: true))
                             {
-                                int count = await stream.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, remaining)), token);
-                                if (count == 0) throw new EndOfStreamException();
-                                await output.WriteAsync(buffer.AsMemory(0, count), token);
-                                remaining -= count;
+                                byte[] buffer = new byte[65536];
+                                long remaining = size;
+                                while (remaining > 0)
+                                {
+                                    int count = await stream.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, remaining)), token);
+                                    if (count == 0) throw new EndOfStreamException();
+                                    await output.WriteAsync(buffer.AsMemory(0, count), token);
+                                    remaining -= count;
+                                }
+                                await output.FlushAsync(token);
                             }
+                            File.Move(temporary, target);
                         }
-                        await WriteLineAsync(stream, "OK|FILE|" + Encode(safeName), token);
+                        finally { try { if (File.Exists(temporary)) File.Delete(temporary); } catch { } }
+                        await WriteLineAsync(stream, "OK|FILE|" + Encode(Path.GetFileName(target)), token);
                         break;
                     default:
                         await WriteLineAsync(stream, "ERR|Unsupported command on this Windows device", token);

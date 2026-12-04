@@ -69,7 +69,8 @@ public partial class MainWindow : Window
         {
             string appDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "OmniLink");
             string persistentPin = SecretStore.LoadOrCreatePin(Path.Combine(appDir, "host-pin.dat"));
-            _peerHost = new PeerHost(Environment.MachineName, Dispatcher, persistentPin);
+            string persistentDeviceId = SecretStore.LoadOrCreateDeviceId(Path.Combine(appDir, "host-device-id.dat"));
+            _peerHost = new PeerHost(Environment.MachineName, Dispatcher, persistentPin, persistentDeviceId);
             _peerHost.Start();
             HostPinText.Text = "รหัสจับคู่คอมพิวเตอร์เครื่องนี้: " + _peerHost.Pin + " (คงเดิมหลังเปิดแอปใหม่)";
         }
@@ -90,14 +91,14 @@ public partial class MainWindow : Window
             ActivityText.Text = "เลือกไฟล์จาก Explorer: " + Path.GetFileName(_pendingFile) + " เชื่อมต่ออุปกรณ์เพื่อส่งไฟล์";
     }
 
-    private static async Task WriteLineAsync(NetworkStream stream, string value, CancellationToken cancellationToken = default)
+    private static async Task WriteLineAsync(Stream stream, string value, CancellationToken cancellationToken = default)
     {
         byte[] data = Encoding.UTF8.GetBytes(value + "\n");
         await stream.WriteAsync(data, cancellationToken);
         await stream.FlushAsync(cancellationToken);
     }
 
-    private static async Task<string> ReadLineAsync(NetworkStream stream, CancellationToken cancellationToken = default)
+    private static async Task<string> ReadLineAsync(Stream stream, CancellationToken cancellationToken = default)
     {
         using var data = new MemoryStream();
         byte[] one = new byte[1];
@@ -122,12 +123,12 @@ public partial class MainWindow : Window
         }
     }
 
-    private async Task<(TcpClient Client, NetworkStream Stream)> OpenAuthenticatedAsync(CancellationToken cancellationToken = default)
+    private async Task<(TcpClient Client, Stream Stream)> OpenAuthenticatedAsync(CancellationToken cancellationToken = default)
     {
         return await OpenAuthenticatedAsync(IpBox.Text.Trim(), _pin, cancellationToken);
     }
 
-    private async Task<(TcpClient Client, NetworkStream Stream)> OpenAuthenticatedAsync(string ip, string pin, CancellationToken cancellationToken = default)
+    private async Task<(TcpClient Client, Stream Stream)> OpenAuthenticatedAsync(string ip, string pin, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(ip)) throw new InvalidOperationException("กรุณาค้นหาหรือกรอก IP ของอุปกรณ์ก่อน");
         if (!IPAddress.TryParse(ip, out _)) throw new InvalidOperationException("รูปแบบ IP ไม่ถูกต้อง");
@@ -148,7 +149,9 @@ public partial class MainWindow : Window
             await WriteLineAsync(stream, "AUTH|" + EncodeBase64Url(proof), cancellationToken);
             string auth = await ReadLineAsync(stream, cancellationToken);
             if (auth != "OK|AUTH") throw new UnauthorizedAccessException(auth);
-            return (client, stream);
+            byte[] sendKey = SecureRecordKeys.Derive(pin, nonce, "client-to-server");
+            byte[] receiveKey = SecureRecordKeys.Derive(pin, nonce, "server-to-client");
+            return (client, new SecureRecordStream(stream, receiveKey, sendKey));
         }
         catch
         {
@@ -239,7 +242,7 @@ public partial class MainWindow : Window
             int online = 0;
             int needsPairing = 0;
             var lines = new List<string>();
-            foreach (var profile in _devices.Where(x => seen.Contains(x.DeviceId) || found == 0).ToList())
+            foreach (var profile in _devices.ToList())
             {
                 if (string.IsNullOrWhiteSpace(profile.Pin))
                 {
@@ -714,7 +717,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private async Task PcAudioSendLoopAsync(NetworkStream stream, CancellationToken token)
+    private async Task PcAudioSendLoopAsync(Stream stream, CancellationToken token)
     {
         try
         {
@@ -798,7 +801,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private async Task ScreenLoopAsync(NetworkStream stream, CancellationToken token)
+    private async Task ScreenLoopAsync(Stream stream, CancellationToken token)
     {
         try
         {

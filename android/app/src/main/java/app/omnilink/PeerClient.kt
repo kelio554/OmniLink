@@ -44,14 +44,18 @@ object PeerClient {
             val output = BufferedOutputStream(socket.getOutputStream())
             val challenge = readLine(input).split("|")
             if (challenge.size != 2 || challenge[0] != "CHALLENGE") throw IllegalStateException(challenge.joinToString("|"))
+            val nonce = decode(challenge[1])
             val mac = Mac.getInstance("HmacSHA256")
             mac.init(SecretKeySpec(pin.toByteArray(Charsets.UTF_8), "HmacSHA256"))
-            val proof = encode(mac.doFinal(decode(challenge[1])))
+            val proof = encode(mac.doFinal(nonce))
             output.write(("AUTH|" + proof + "\n").toByteArray(Charsets.UTF_8))
             output.flush()
             val auth = readLine(input)
             if (auth != "OK|AUTH") throw SecurityException("PIN ไม่ถูกต้อง: " + auth)
-            return Triple(socket, input, output)
+            val sendKey = SecureRecordKeys.derive(pin, nonce, "client-to-server")
+            val receiveKey = SecureRecordKeys.derive(pin, nonce, "server-to-client")
+            return Triple(socket, BufferedInputStream(SecureRecordInputStream(input, receiveKey)),
+                BufferedOutputStream(SecureRecordOutputStream(output, sendKey)))
         } catch (e: Exception) {
             socket.close()
             throw e

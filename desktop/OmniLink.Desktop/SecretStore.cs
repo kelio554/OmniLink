@@ -21,6 +21,24 @@ internal static class SecretStore
         return Encoding.UTF8.GetString(plain);
     }
 
+    public static string LoadOrCreateDeviceId(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                string value = Unprotect(File.ReadAllText(path).Trim());
+                if (Guid.TryParse(value, out var id)) return id.ToString();
+            }
+        }
+        catch { }
+
+        string deviceId = Guid.NewGuid().ToString();
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, Protect(deviceId));
+        return deviceId;
+    }
+
     public static string LoadOrCreatePin(string path)
     {
         try

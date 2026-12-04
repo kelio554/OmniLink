@@ -19,8 +19,13 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Build debug APK
-        run: gradle --no-daemon assembleDebug
+      - name: Run Android protocol unit tests and build APK
+        run: gradle --no-daemon testDebugUnitTest assembleDebug
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Run cross-platform encrypted transport tests
+        run: dotnet run --project tests/OmniLink.ProtocolTests.csproj -c Release
       - uses: actions/upload-artifact@v4
         with:
           name: OmniLink-Android-debug
