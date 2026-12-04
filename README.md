@@ -49,6 +49,7 @@ When Desktop Commander is connected to the same Termux environment, it can execu
 - Remote system status and supported controls (volume, Wi-Fi, lock/sleep, settings launch and sounds); Android-only controls are shown as unavailable on Windows.
 - Per-device local display aliases and profile pictures; multi-select groups for clipboard, file and supported control actions.
 - Live receiver for Android-approved screen and available playback-audio streams.
+- Remote Android screen interaction through the owner's enabled AccessibilityService: tap, swipe, type into the focused field, navigation actions, and open apps/URLs.
 - Stream Windows playback audio to Android or another Windows device.
 - Share the Windows desktop screen with Android or another Windows device.
 - Optional Windows Explorer context menu integration through the included PowerShell scripts.
@@ -78,7 +79,7 @@ Files received by Android are stored in the app-specific Downloads/Pegasus folde
 - Android automatically searches on app launch and retries discovery/reconnection every 30 seconds while the app is open. Windows does the same while its app is open.
 - Android clipboard reads can be denied when Pegasus is not foregrounded; clipboard access is user initiated, not silently monitored.
 - Screen capture and Android playback-audio capture require explicit user permission; some apps can opt out of playback capture.
-- Bluetooth LE bootstrap pairing is available for a two-minute owner-initiated window. The GATT PIN characteristic requires an encrypted, bonded Bluetooth link; Android may show its normal system Bluetooth pairing confirmation. After the BLE handoff, the peer is verified and all normal traffic continues over the encrypted Wi-Fi transport.
+- Bluetooth LE bootstrap pairing is currently supported between Android devices for a two-minute owner-initiated window. The GATT PIN characteristic requires an encrypted, bonded Bluetooth link; Android may show its normal system Bluetooth pairing confirmation. After the BLE handoff, the peer is verified and all normal traffic continues over the encrypted Wi-Fi transport. Windows discovery currently uses UDP on the local Wi-Fi network and still requires the six-digit PIN for first pairing; Windows BLE bootstrap is not implemented yet.
 - File transfers are streamed and limited to 1 GB per file. The receiving device needs enough free storage.
 - Screen/audio sharing is user initiated. Windows can host desktop capture and audio output; Android can receive a remote screen and send permitted screen/audio capture. Android MediaProjection and microphone/playback permissions remain controlled by Android.
 

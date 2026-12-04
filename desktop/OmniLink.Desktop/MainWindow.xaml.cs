@@ -442,6 +442,12 @@ public partial class MainWindow : Window
                     throw new IOException(response);
                 ControlStatusText.Text = "สำเร็จ: " + response;
                 if (command == "INFO") DisplayRemoteInfo(response);
+                if (command == "A11Y|SIZE")
+                {
+                    var size = response.Split('|');
+                    if (size.Length == 5 && size[0] == "OK" && size[1] == "A11Y" && size[2] == "SIZE")
+                        ControlInfoText.Text = "ขนาดหน้าจอ Android: " + size[3] + " × " + size[4] + " พิกเซล";
+                }
             }
         }
         catch (Exception ex)
@@ -464,6 +470,39 @@ public partial class MainWindow : Window
             }));
         }
         catch (Exception ex) { ControlInfoText.Text = "อ่านสถานะไม่สำเร็จ: " + ex.Message; }
+    }
+
+    private async void TapScreen_Click(object sender, RoutedEventArgs e)
+    {
+        if (!int.TryParse(TapXBox.Text, out int x) || !int.TryParse(TapYBox.Text, out int y))
+        {
+            ControlStatusText.Text = "กรุณากรอกพิกัด X/Y เป็นตัวเลข";
+            return;
+        }
+        await SendRemoteControlAsync("A11Y|TAP|" + x + "|" + y);
+    }
+
+    private async void SwipeScreen_Click(object sender, RoutedEventArgs e)
+    {
+        if (!int.TryParse(SwipeX1Box.Text, out int x1) || !int.TryParse(SwipeY1Box.Text, out int y1) ||
+            !int.TryParse(SwipeX2Box.Text, out int x2) || !int.TryParse(SwipeY2Box.Text, out int y2))
+        {
+            ControlStatusText.Text = "กรุณากรอกพิกัดปัดหน้าจอเป็นตัวเลข";
+            return;
+        }
+        await SendRemoteControlAsync("A11Y|SWIPE|" + x1 + "|" + y1 + "|" + x2 + "|" + y2 + "|350");
+    }
+
+    private async void TypeScreen_Click(object sender, RoutedEventArgs e)
+    {
+        if (RemoteTextBox.Text.Length == 0) return;
+        await SendRemoteControlAsync("A11Y|TEXT|" + EncodeBase64Url(RemoteTextBox.Text));
+    }
+
+    private async void OpenScreenTarget_Click(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(RemoteTargetBox.Text)) return;
+        await SendRemoteControlAsync("A11Y|OPEN|" + EncodeBase64Url(RemoteTargetBox.Text.Trim()));
     }
 
     private async void ControlButton_Click(object sender, RoutedEventArgs e)

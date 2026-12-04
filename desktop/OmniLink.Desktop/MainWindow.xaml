@@ -78,6 +78,33 @@
    <Border Background="#1A202B" CornerRadius="10" Padding="12"><TextBlock x:Name="ControlInfoText" Text="กดอ่านสถานะระบบเพื่อดูแบตเตอรี่ เครือข่าย พื้นที่จัดเก็บ ระบบปฏิบัติการ และสถานะบริการที่อุปกรณ์เปิดเผย" Foreground="#C4CDDA" TextWrapping="Wrap"/></Border>
   </StackPanel></ScrollViewer>
  </TabItem>
+ <TabItem Header="ควบคุมหน้าจอ Android">
+  <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="18">
+   <TextBlock Text="ควบคุมหน้าจอผ่าน AccessibilityService" FontSize="23" FontWeight="SemiBold"/>
+   <TextBlock Text="ต้องเปิดบริการ Pegasus Accessibility บนโทรศัพท์ก่อน พิกัดเป็นพิกเซลของหน้าจอโทรศัพท์" Foreground="#9AA6B8" TextWrapping="Wrap" Margin="0,6,0,14"/>
+   <WrapPanel>
+    <Button Content="อ่านขนาดหน้าจอ" Tag="A11Y|SIZE" Click="ControlButton_Click"/>
+    <Button Content="ย้อนกลับ" Tag="A11Y|KEY|BACK" Click="ControlButton_Click"/>
+    <Button Content="หน้าแรก" Tag="A11Y|KEY|HOME" Click="ControlButton_Click"/>
+    <Button Content="แอปล่าสุด" Tag="A11Y|KEY|RECENTS" Click="ControlButton_Click"/>
+    <Button Content="การแจ้งเตือน" Tag="A11Y|KEY|NOTIFICATIONS" Click="ControlButton_Click"/>
+    <Button Content="Quick Settings" Tag="A11Y|KEY|QUICK_SETTINGS" Click="ControlButton_Click"/>
+   </WrapPanel>
+   <TextBlock Text="แตะหน้าจอ" FontWeight="SemiBold" Margin="0,12,0,4"/>
+   <DockPanel><Button DockPanel.Dock="Right" Content="แตะตำแหน่ง" Click="TapScreen_Click"/><StackPanel Orientation="Horizontal"><TextBlock Text="X" VerticalAlignment="Center"/><TextBox x:Name="TapXBox" Text="500" Width="100"/><TextBlock Text="Y" VerticalAlignment="Center"/><TextBox x:Name="TapYBox" Text="900" Width="100"/></StackPanel></DockPanel>
+   <TextBlock Text="ปัดหน้าจอ" FontWeight="SemiBold" Margin="0,12,0,4"/>
+   <WrapPanel>
+    <TextBlock Text="จาก X/Y" VerticalAlignment="Center"/><TextBox x:Name="SwipeX1Box" Text="500" Width="75"/><TextBox x:Name="SwipeY1Box" Text="1300" Width="75"/>
+    <TextBlock Text="ไป X/Y" VerticalAlignment="Center"/><TextBox x:Name="SwipeX2Box" Text="500" Width="75"/><TextBox x:Name="SwipeY2Box" Text="500" Width="75"/>
+    <Button Content="ปัด" Click="SwipeScreen_Click"/>
+   </WrapPanel>
+   <TextBlock Text="พิมพ์ข้อความในช่องที่โฟกัสอยู่" FontWeight="SemiBold" Margin="0,12,0,4"/>
+   <DockPanel><Button DockPanel.Dock="Right" Content="พิมพ์ข้อความ" Click="TypeScreen_Click"/><TextBox x:Name="RemoteTextBox" ToolTip="ข้อความที่ต้องการพิมพ์" /></DockPanel>
+   <TextBlock Text="เปิดแอปหรือ URL บนโทรศัพท์" FontWeight="SemiBold" Margin="0,12,0,4"/>
+   <DockPanel><Button DockPanel.Dock="Right" Content="เปิดปลายทาง" Click="OpenScreenTarget_Click"/><TextBox x:Name="RemoteTargetBox" ToolTip="เช่น com.android.chrome หรือ https://example.com"/></DockPanel>
+   <TextBlock Text="รองรับ TAP, SWIPE, TEXT, BACK, HOME, RECENTS, NOTIFICATIONS, QUICK_SETTINGS และเปิดแอป/URL โดยไม่อ่านหรือบันทึกเนื้อหาหน้าจอเบื้องหลัง" Foreground="#9AA6B8" TextWrapping="Wrap" Margin="0,12,0,0"/>
+  </StackPanel></ScrollViewer>
+ </TabItem>
  <TabItem Header="แชร์หน้าจอ">
   <Grid Margin="18">
    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
