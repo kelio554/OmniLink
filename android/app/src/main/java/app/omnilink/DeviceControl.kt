@@ -41,7 +41,11 @@ internal object DeviceControl {
         avatarFile(context).takeIf { it.isFile && it.length() <= 262144 }?.readBytes() ?: ByteArray(0)
 
     fun execute(context: Context, command: String, transferDir: File): String = try {
-        if (command == "INFO") info(context, transferDir) else control(context, command.split("|"), transferDir)
+        when {
+            command == "INFO" -> info(context, transferDir)
+            command.startsWith("A11Y|") -> remote(context, command)
+            else -> control(context, command.split("|"), transferDir)
+        }
     } catch (e: SecurityException) {
         "ERR|ไม่ได้รับอนุญาตบนอุปกรณ์นี้: " + (e.message ?: "permission")
     } catch (e: Exception) {
@@ -196,6 +200,27 @@ internal object DeviceControl {
             "STOP" -> { stopSound(); return "OK|CTRL|STOP" }
         }
         return "ERR|ไม่รู้จักคำสั่งควบคุม: " + p[1]
+    }
+
+    /** Remote screen control over LAN through the Accessibility service (PIN-authenticated peers only). */
+    private fun remote(context: Context, command: String): String {
+        val p = command.split("|")
+        val op = p.getOrElse(1) { "" }
+        if (op == "SIZE") {
+            val m = context.resources.displayMetrics
+            return "OK|A11Y|SIZE|" + m.widthPixels + "|" + m.heightPixels
+        }
+        if (!OmniAccessibility.isConnected) return "ERR|ต้องเปิดบริการการเข้าถึงของ OmniLink บนเครื่องนี้ก่อน"
+        val ok = when (op) {
+            "TAP" -> OmniAccessibility.tap(p[2].toFloat(), p[3].toFloat())
+            "SWIPE" -> OmniAccessibility.swipe(p[2].toFloat(), p[3].toFloat(), p[4].toFloat(), p[5].toFloat(),
+                p.getOrElse(6) { "300" }.toLong().coerceIn(50L, 5000L))
+            "TEXT" -> OmniAccessibility.typeText(unb64(p[2]))
+            "KEY" -> OmniAccessibility.key(p[2])
+            "OPEN" -> OmniAccessibility.openTarget(unb64(p[2]))
+            else -> return "ERR|ไม่รู้จักคำสั่งควบคุมหน้าจอ: $op"
+        }
+        return if (ok) "OK|A11Y|$op" else "ERR|คำสั่งควบคุมหน้าจอไม่สำเร็จ"
     }
 
     private fun stopSound() {

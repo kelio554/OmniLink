@@ -132,6 +132,16 @@ internal sealed class PeerHost : IDisposable
                         };
                         await WriteLineAsync(stream, "OK|STATUS|" + string.Join("|", fields), token);
                         break;
+                    case "INFO":
+                    case var _ when command.StartsWith("CTRL|", StringComparison.Ordinal):
+                        await WriteLineAsync(stream, WindowsControl.Execute(command, GetTransferDirectory()), token);
+                        break;
+                    case "GETAVATAR":
+                        byte[] avatarData = WindowsControl.AvatarBytes();
+                        await WriteLineAsync(stream, "OK|AVATAR|" + avatarData.Length, token);
+                        await stream.WriteAsync(avatarData, token);
+                        await stream.FlushAsync(token);
+                        break;
                     case "CLIP":
                     case "SETCLIP":
                         int clipLength = await ReadLengthAsync(stream, 1_000_000, token);

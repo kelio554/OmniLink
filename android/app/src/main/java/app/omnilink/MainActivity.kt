@@ -281,7 +281,13 @@ internal class LocalServer(
                             (stat.totalBytes / 1048576L).toString(), charging.toString(), android.os.Build.VERSION.SDK_INT.toString(), ip)
                         reply("OK|STATUS|" + fields.joinToString("|"))
                     }
-                    command == "INFO" || command.startsWith("CTRL|") -> {
+                    command == "GETAVATAR" -> {
+                        val avatar = DeviceControl.avatarBytes(context)
+                        reply("OK|AVATAR|" + avatar.size)
+                        output.write(avatar)
+                        output.flush()
+                    }
+                    command == "INFO" || command.startsWith("CTRL|") || command.startsWith("A11Y|") -> {
                         reply(DeviceControl.execute(context, command, transferDirectory()))
                     }
                     command == "CLIP" || command == "SETCLIP" -> {
