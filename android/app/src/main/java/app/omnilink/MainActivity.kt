@@ -419,6 +419,8 @@ private fun OmniLinkApp(
     var peerPin by remember { mutableStateOf("") }
     var peerNotice by remember { mutableStateOf("ยังไม่ได้เชื่อมต่ออุปกรณ์อื่น") }
     var peerBusy by remember { mutableStateOf(false) }
+    var discoveredPeers by remember { mutableStateOf(emptyList<DiscoveredPeer>()) }
+    var savedPeers by remember { mutableStateOf(emptyList<SavedPeer>()) }
     MaterialTheme(colorScheme = if (dark) darkColorScheme(primary = androidx.compose.ui.graphics.Color(0xFF8B9CFF), secondary = androidx.compose.ui.graphics.Color(0xFF62D6C5)) else lightColorScheme()) {
         Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
             Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 18.dp)) {
@@ -459,11 +461,34 @@ private fun OmniLinkApp(
                 Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
                     Column(Modifier.padding(16.dp)) {
                         Text("เชื่อมต่ออุปกรณ์อื่น", style = MaterialTheme.typography.titleLarge)
-                        Text("ใส่ IP และ PIN ของมือถือหรือคอมพิวเตอร์ปลายทาง", style = MaterialTheme.typography.bodySmall)
+                        Text("ค้นหาอุปกรณ์ใน Wi-Fi เดียวกัน หรือกรอก IP และ PIN ด้วยตนเอง", style = MaterialTheme.typography.bodySmall)
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(enabled = !peerBusy, onClick = {
+                            peerBusy = true
+                            peerNotice = "กำลังค้นหาอุปกรณ์ในเครือข่าย…"
+                            thread {
+                                val found = try { PeerDiscovery.scan() } catch (_: Exception) { emptyList() }
+                                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                    discoveredPeers = found
+                                    peerNotice = if (found.isEmpty()) "ไม่พบอุปกรณ์ ตรวจสอบ Wi-Fi และเปิด OmniLink บนอุปกรณ์ปลายทาง" else "พบอุปกรณ์ ${found.size} เครื่อง"
+                                    peerBusy = false
+                                }
+                            }
+                        }) { Text("ค้นหาอุปกรณ์") }
+                        discoveredPeers.forEach { found ->
+                            TextButton(onClick = { peerIp = found.ip; peerNotice = "เลือก ${found.name} แล้ว กรุณาใส่ PIN" }) {
+                                Text("${found.name}  •  ${found.ip}")
+                            }
+                        }
                         Spacer(Modifier.height(8.dp))
                         OutlinedTextField(value = peerIp, onValueChange = { peerIp = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("IP อุปกรณ์ปลายทาง") }, placeholder = { Text("เช่น 192.168.1.20") })
                         OutlinedTextField(value = peerPin, onValueChange = { peerPin = it.filter { ch -> ch.isDigit() }.take(6) }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("PIN 6 หลักของปลายทาง") })
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(enabled = peerIp.isNotBlank() && peerPin.length == 6, onClick = {
+                                val target = SavedPeer(discoveredPeers.firstOrNull { it.ip == peerIp.trim() }?.name ?: peerIp.trim(), peerIp.trim(), peerPin)
+                                savedPeers = (savedPeers.filterNot { it.ip == target.ip } + target)
+                                peerNotice = "บันทึก ${target.name} แล้ว (${savedPeers.size} เครื่อง)"
+                            }) { Text("เพิ่มในรายการอุปกรณ์") }
                             Button(enabled = !peerBusy && peerIp.isNotBlank() && peerPin.length == 6, onClick = {
                                 peerBusy = true
                                 peerNotice = "กำลังตรวจสอบการเชื่อมต่อ…"
@@ -479,6 +504,32 @@ private fun OmniLinkApp(
                                     android.os.Handler(android.os.Looper.getMainLooper()).post { peerNotice = result; peerBusy = false }
                                 }
                             }) { Text("ส่งข้อความไปปลายทาง") }
+                        }
+                        if (savedPeers.isNotEmpty()) {
+                            Spacer(Modifier.height(8.dp))
+                            Text("อุปกรณ์ที่บันทึก (${savedPeers.size})", style = MaterialTheme.typography.titleMedium)
+                            savedPeers.forEach { target ->
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("${target.name} • ${target.ip}", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                                    TextButton(onClick = { savedPeers = savedPeers.filterNot { it.ip == target.ip } }) { Text("ลบ") }
+                                }
+                            }
+                            OutlinedButton(enabled = !peerBusy && clipText.isNotEmpty(), onClick = {
+                                val targets = savedPeers
+                                peerBusy = true
+                                thread {
+                                    var sent = 0
+                                    val errors = mutableListOf<String>()
+                                    targets.forEach { target ->
+                                        try {
+                                            PeerClient.request(target.ip, target.pin, "SETCLIP", clipText.toByteArray(Charsets.UTF_8))
+                                            sent++
+                                        } catch (e: Exception) { errors.add(target.name + ": " + (e.message ?: "ผิดพลาด")) }
+                                    }
+                                    val summary = "ส่งสำเร็จ $sent/${targets.size} เครื่อง" + if (errors.isEmpty()) "" else " • " + errors.joinToString("; ")
+                                    android.os.Handler(android.os.Looper.getMainLooper()).post { peerNotice = summary; peerBusy = false }
+                                }
+                            }) { Text("ส่งข้อความไปทุกเครื่อง") }
                         }
                         Text(peerNotice, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                     }
