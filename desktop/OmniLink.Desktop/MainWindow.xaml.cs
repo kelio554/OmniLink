@@ -72,7 +72,7 @@ public partial class MainWindow : Window
         LoadProfiles();
         _pendingFile = Environment.GetCommandLineArgs().Skip(1).FirstOrDefault(File.Exists);
         if (_pendingFile != null)
-            ActivityText.Text = "Explorer file selected: " + Path.GetFileName(_pendingFile) + ". Connect to a phone to send it.";
+            ActivityText.Text = "เลือกไฟล์จาก Explorer: " + Path.GetFileName(_pendingFile) + " เชื่อมต่ออุปกรณ์เพื่อส่งไฟล์";
     }
 
     private static async Task WriteLineAsync(NetworkStream stream, string value, CancellationToken cancellationToken = default)
@@ -148,7 +148,7 @@ public partial class MainWindow : Window
                 _devices.Add(item);
             if (_devices.Count > 0) DevicesBox.SelectedIndex = 0;
         }
-        catch { ActivityText.Text = "Saved device profiles could not be read; new connections are still available."; }
+        catch { ActivityText.Text = "อ่านรายการอุปกรณ์ที่บันทึกไว้ไม่ได้ แต่ยังเชื่อมต่ออุปกรณ์ใหม่ได้"; }
     }
 
     private void SaveProfiles()
@@ -158,7 +158,7 @@ public partial class MainWindow : Window
             Directory.CreateDirectory(Path.GetDirectoryName(_profilePath)!);
             File.WriteAllText(_profilePath, JsonSerializer.Serialize(_devices, new JsonSerializerOptions { WriteIndented = true }));
         }
-        catch (Exception ex) { ActivityText.Text = "Could not save device profile: " + ex.Message; }
+        catch (Exception ex) { ActivityText.Text = "บันทึกโปรไฟล์อุปกรณ์ไม่ได้: " + ex.Message; }
     }
 
     private void RememberDevice(string name, string ip, string deviceId)
@@ -202,9 +202,9 @@ public partial class MainWindow : Window
                 IpBox.Text = ip;
                 found++;
             }
-            ActivityText.Text = found > 0 ? "Discovered " + found + " OmniLink device(s) on the local network." : "No OmniLink phones found. Check Wi-Fi and start the phone's local server.";
+            ActivityText.Text = found > 0 ? "พบอุปกรณ์ " + found + " เครื่องในเครือข่าย" : "ไม่พบอุปกรณ์ OmniLink ตรวจสอบ Wi-Fi และเปิดบริการรับการเชื่อมต่อบนอุปกรณ์ปลายทาง";
         }
-        catch (Exception ex) { ActivityText.Text = "Discovery failed: " + ex.Message; }
+        catch (Exception ex) { ActivityText.Text = "ค้นหาอุปกรณ์ไม่สำเร็จ: " + ex.Message; }
         finally { DiscoverButtonBusy(false); }
     }
 
@@ -247,12 +247,12 @@ public partial class MainWindow : Window
     {
         if (DevicesBox.SelectedItem is not DeviceProfile profile)
         {
-            MessageBox.Show("Discover or select a saved phone first.", "OmniLink");
+            MessageBox.Show("กรุณาค้นหาหรือเลือกอุปกรณ์ที่บันทึกไว้ก่อน", "OmniLink");
             return;
         }
         var dialog = new OpenFileDialog
         {
-            Title = "Choose a device profile image",
+            Title = "เลือกรูปโปรไฟล์อุปกรณ์",
             Filter = "Images|*.png;*.jpg;*.jpeg;*.bmp;*.gif|All files|*.*"
         };
         if (dialog.ShowDialog() != true) return;
@@ -262,7 +262,7 @@ public partial class MainWindow : Window
             Directory.CreateDirectory(profileDir);
             string extension = Path.GetExtension(dialog.FileName).ToLowerInvariant();
             if (extension is not (".png" or ".jpg" or ".jpeg" or ".bmp" or ".gif"))
-                throw new IOException("Choose a PNG, JPG, BMP or GIF image.");
+                throw new IOException("กรุณาเลือกไฟล์ภาพ PNG, JPG, BMP หรือ GIF");
             string safeId = string.IsNullOrWhiteSpace(profile.DeviceId) ? profile.Ip.Replace('.', '_') : profile.DeviceId;
             string target = Path.Combine(profileDir, safeId + extension);
             File.Copy(dialog.FileName, target, true);
@@ -270,7 +270,7 @@ public partial class MainWindow : Window
             SaveProfiles();
             LoadSelectedAvatar(profile);
         }
-        catch (Exception ex) { MessageBox.Show(ex.Message, "Profile image", MessageBoxButton.OK, MessageBoxImage.Error); }
+        catch (Exception ex) { MessageBox.Show(ex.Message, "รูปโปรไฟล์", MessageBoxButton.OK, MessageBoxImage.Error); }
     }
 
     private async void Connect_Click(object sender, RoutedEventArgs e)
@@ -290,13 +290,13 @@ public partial class MainWindow : Window
                     throw new IOException(response);
                 string name = DecodeBase64Url(parts[2]);
                 BatteryValue.Text = parts[3] + "%";
-                StorageValue.Text = parts[4] + " / " + parts[5] + " MB free";
-                ChargingValue.Text = bool.TryParse(parts[6], out bool charging) && charging ? "Charging" : "On battery";
+                StorageValue.Text = parts[4] + " / " + parts[5] + " MB ว่าง";
+                ChargingValue.Text = bool.TryParse(parts[6], out bool charging) && charging ? "กำลังชาร์จ" : "ไม่ได้เสียบชาร์จ";
                 PhoneNameValue.Text = name;
-                ConnectionValue.Text = "Connected";
-                StatusText.Text = "Connected to " + name + " (" + IpBox.Text.Trim() + ")";
+                ConnectionValue.Text = "เชื่อมต่อแล้ว";
+                StatusText.Text = "เชื่อมต่อกับ " + name + " (" + IpBox.Text.Trim() + ")";
                 StatusDot.Fill = new SolidColorBrush(Color.FromRgb(75, 205, 145));
-                ActivityText.Text = "Authenticated with Android " + parts[7] + ". Local device status received.";
+                ActivityText.Text = "ยืนยันตัวตนกับอุปกรณ์แล้ว เวอร์ชันระบบ " + parts[7] + " ได้รับสถานะอุปกรณ์แล้ว";
                 RememberDevice(name, IpBox.Text.Trim(), "");
             }
             if (_pendingFile != null && File.Exists(_pendingFile))
@@ -308,10 +308,10 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            StatusText.Text = "Connection failed";
-            ConnectionValue.Text = "Offline";
+            StatusText.Text = "เชื่อมต่อไม่สำเร็จ";
+            ConnectionValue.Text = "ออฟไลน์";
             StatusDot.Fill = Brushes.OrangeRed;
-            MessageBox.Show(ex.Message, "OmniLink connection", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(ex.Message, "การเชื่อมต่อ OmniLink", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -330,16 +330,16 @@ public partial class MainWindow : Window
                 string response = await ReadLineAsync(stream);
                 if (!response.StartsWith("OK|")) throw new IOException(response);
             }
-            ActivityText.Text = "Clipboard text sent to Android.";
+            ActivityText.Text = "ส่งข้อความไปยังคลิปบอร์ดแล้ว";
         }
-        catch (Exception ex) { MessageBox.Show(ex.Message, "Clipboard transfer", MessageBoxButton.OK, MessageBoxImage.Error); }
+        catch (Exception ex) { MessageBox.Show(ex.Message, "ส่งคลิปบอร์ด", MessageBoxButton.OK, MessageBoxImage.Error); }
     }
 
     private async void RefreshAllDevices_Click(object sender, RoutedEventArgs e)
     {
         if (_devices.Count == 0)
         {
-            GroupStatusText.Text = "Discover and save devices first.";
+            GroupStatusText.Text = "กรุณาค้นหาและบันทึกอุปกรณ์ก่อน";
             return;
         }
         string originalIp = IpBox.Text;
@@ -385,9 +385,9 @@ public partial class MainWindow : Window
 
     private async void SendClipboardToAll_Click(object sender, RoutedEventArgs e)
     {
-        if (_devices.Count == 0) { MessageBox.Show("Discover and save at least one phone first.", "OmniLink"); return; }
+        if (_devices.Count == 0) { MessageBox.Show("กรุณาค้นหาและบันทึกอุปกรณ์อย่างน้อยหนึ่งเครื่องก่อน", "OmniLink"); return; }
         byte[] payload = Encoding.UTF8.GetBytes(ClipboardBox.Text);
-        if (payload.Length > 1000000) { MessageBox.Show("Clipboard text is limited to 1 MB.", "OmniLink"); return; }
+        if (payload.Length > 1000000) { MessageBox.Show("ข้อความคลิปบอร์ดจำกัดที่ 1 MB", "OmniLink"); return; }
         string originalIp = IpBox.Text;
         string originalPin = _pin;
         int sent = 0;
@@ -416,8 +416,8 @@ public partial class MainWindow : Window
         }
         IpBox.Text = originalIp;
         _pin = originalPin;
-        ActivityText.Text = "Clipboard sent to " + sent + " of " + _devices.Count + " saved phone(s).";
-        if (failures.Count > 0) MessageBox.Show(string.Join(Environment.NewLine, failures), "Group clipboard results", MessageBoxButton.OK, MessageBoxImage.Information);
+        ActivityText.Text = "ส่งคลิปบอร์ดสำเร็จ " + sent + " จาก " + _devices.Count + " เครื่องที่บันทึกไว้";
+        if (failures.Count > 0) MessageBox.Show(string.Join(Environment.NewLine, failures), "ผลการส่งคลิปบอร์ดไปยังกลุ่ม", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     private async void GetClipboard_Click(object sender, RoutedEventArgs e)
@@ -438,14 +438,14 @@ public partial class MainWindow : Window
                 ClipboardBox.Text = Encoding.UTF8.GetString(data);
                 if (!string.IsNullOrEmpty(ClipboardBox.Text)) Clipboard.SetText(ClipboardBox.Text);
             }
-            ActivityText.Text = "Clipboard text received from Android.";
+            ActivityText.Text = "รับข้อความคลิปบอร์ดจากอุปกรณ์แล้ว";
         }
-        catch (Exception ex) { MessageBox.Show(ex.Message, "Clipboard receive", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        catch (Exception ex) { MessageBox.Show(ex.Message, "รับคลิปบอร์ด", MessageBoxButton.OK, MessageBoxImage.Warning); }
     }
 
     private async void SendFile_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFileDialog { Title = "Choose a file to send" };
+        var dialog = new OpenFileDialog { Title = "เลือกไฟล์ที่ต้องการส่ง" };
         if (dialog.ShowDialog() == true) await SendFilePathAsync(dialog.FileName);
     }
 
@@ -466,16 +466,16 @@ public partial class MainWindow : Window
                 string response = await ReadLineAsync(stream);
                 if (!response.StartsWith("OK|")) throw new IOException(response);
             }
-            FileStatus.Text = "Sent " + info.Name + " (" + info.Length.ToString("N0") + " bytes).";
-            ActivityText.Text = "File transfer completed.";
+            FileStatus.Text = "ส่งแล้ว " + info.Name + " (" + info.Length.ToString("N0") + " ไบต์)";
+            ActivityText.Text = "รับส่งไฟล์เสร็จแล้ว";
         }
-        catch (Exception ex) { FileStatus.Text = "Transfer failed: " + ex.Message; }
+        catch (Exception ex) { FileStatus.Text = "ส่งไฟล์ไม่สำเร็จ: " + ex.Message; }
     }
 
     private async void SendFileToAll_Click(object sender, RoutedEventArgs e)
     {
-        if (_devices.Count == 0) { MessageBox.Show("Discover and save at least one phone first.", "OmniLink"); return; }
-        var picker = new OpenFileDialog { Title = "Choose a file to send to saved phones" };
+        if (_devices.Count == 0) { MessageBox.Show("กรุณาค้นหาและบันทึกอุปกรณ์อย่างน้อยหนึ่งเครื่องก่อน", "OmniLink"); return; }
+        var picker = new OpenFileDialog { Title = "เลือกไฟล์เพื่อส่งไปยังอุปกรณ์ที่บันทึกไว้" };
         if (picker.ShowDialog() != true) return;
         string originalIp = IpBox.Text;
         string originalPin = _pin;
@@ -490,15 +490,15 @@ public partial class MainWindow : Window
                 IpBox.Text = profile.Ip;
                 _pin = dialog.PinValue;
                 await SendFilePathAsync(picker.FileName);
-                if (FileStatus.Text.StartsWith("Transfer failed:")) throw new IOException(FileStatus.Text);
+                if (FileStatus.Text.StartsWith("ส่งไฟล์ไม่สำเร็จ:")) throw new IOException(FileStatus.Text);
                 sent++;
             }
             catch (Exception ex) { failures.Add(profile.Name + ": " + ex.Message); }
         }
         IpBox.Text = originalIp;
         _pin = originalPin;
-        ActivityText.Text = "File sent to " + sent + " of " + _devices.Count + " saved phone(s).";
-        if (failures.Count > 0) MessageBox.Show(string.Join(Environment.NewLine, failures), "Group file-transfer results", MessageBoxButton.OK, MessageBoxImage.Information);
+        ActivityText.Text = "ส่งไฟล์สำเร็จ " + sent + " จาก " + _devices.Count + " เครื่องที่บันทึกไว้";
+        if (failures.Count > 0) MessageBox.Show(string.Join(Environment.NewLine, failures), "ผลการส่งไฟล์ไปยังกลุ่ม", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     private async void RefreshFiles_Click(object sender, RoutedEventArgs e)
@@ -522,20 +522,20 @@ public partial class MainWindow : Window
                     result.Add(new RemoteFileItem { Name = DecodeBase64Url(row[0]), Size = long.Parse(row[1]) });
                 }
                 RemoteFilesList.ItemsSource = result;
-                FileStatus.Text = result.Count + " file(s) available in the phone's OmniLink folder.";
+                FileStatus.Text = result.Count + " ไฟล์ในโฟลเดอร์ OmniLink ของอุปกรณ์";
             }
         }
-        catch (Exception ex) { FileStatus.Text = "Could not list phone files: " + ex.Message; }
+        catch (Exception ex) { FileStatus.Text = "เรียกดูไฟล์ในอุปกรณ์ไม่ได้: " + ex.Message; }
     }
 
     private async void DownloadFile_Click(object sender, RoutedEventArgs e)
     {
         if (RemoteFilesList.SelectedItem is not RemoteFileItem item)
         {
-            MessageBox.Show("Select a file from the phone list first.", "OmniLink");
+            MessageBox.Show("กรุณาเลือกไฟล์จากรายการก่อน", "OmniLink");
             return;
         }
-        var dialog = new SaveFileDialog { FileName = item.Name, Title = "Save file from Android" };
+        var dialog = new SaveFileDialog { FileName = item.Name, Title = "บันทึกไฟล์จากอุปกรณ์" };
         if (dialog.ShowDialog() != true) return;
         try
         {
@@ -559,10 +559,10 @@ public partial class MainWindow : Window
                     await output.WriteAsync(buffer.AsMemory(0, take));
                     remaining -= take;
                 }
-                FileStatus.Text = "Downloaded " + name + " (" + size.ToString("N0") + " bytes).";
+                FileStatus.Text = "ดาวน์โหลดแล้ว " + name + " (" + size.ToString("N0") + " ไบต์)";
             }
         }
-        catch (Exception ex) { FileStatus.Text = "Download failed: " + ex.Message; }
+        catch (Exception ex) { FileStatus.Text = "ดาวน์โหลดไม่สำเร็จ: " + ex.Message; }
     }
 
     private async void StartPcAudio_Click(object sender, RoutedEventArgs e)
@@ -603,16 +603,16 @@ public partial class MainWindow : Window
             capture.RecordingStopped += (_, args) =>
             {
                 if (args.Exception != null)
-                    Dispatcher.Invoke(() => ActivityText.Text = "PC audio capture stopped: " + args.Exception.Message);
+                    Dispatcher.Invoke(() => ActivityText.Text = "หยุดจับเสียงคอมพิวเตอร์: " + args.Exception.Message);
             };
             _pcAudioTask = Task.Run(() => PcAudioSendLoopAsync(connection.Stream, _pcAudioCancellation.Token));
             capture.StartRecording();
-            ActivityText.Text = "Streaming Windows playback audio to the Android phone.";
+            ActivityText.Text = "กำลังส่งเสียงจากคอมพิวเตอร์ไปยังโทรศัพท์ Android";
         }
         catch (Exception ex)
         {
             await StopPcAudioInternalAsync();
-            MessageBox.Show(ex.Message, "PC audio streaming", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(ex.Message, "ส่งเสียงจากคอมพิวเตอร์", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -635,7 +635,7 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             if (!token.IsCancellationRequested)
-                await Dispatcher.InvokeAsync(() => ActivityText.Text = "PC audio stream ended: " + ex.Message);
+                await Dispatcher.InvokeAsync(() => ActivityText.Text = "การส่งเสียงสิ้นสุด: " + ex.Message);
         }
     }
 
@@ -687,16 +687,16 @@ public partial class MainWindow : Window
                 _audioOutput?.Dispose();
                 _audioOutput = null;
                 _audioBuffer = null;
-                ActivityText.Text = "Screen connected; PC audio output unavailable: " + audioError.Message;
+                ActivityText.Text = "เชื่อมต่อหน้าจอแล้ว แต่ไม่สามารถเปิดเสียงบน PC ได้: " + audioError.Message;
             }
             var token = _screenCancellation.Token;
             _screenTask = Task.Run(() => ScreenLoopAsync(connection.Stream, token), token);
-            ActivityText.Text = "Receiving live screen and available media/game audio from Android.";
+            ActivityText.Text = "กำลังรับภาพหน้าจอและเสียงที่ Android อนุญาต";
         }
         catch (Exception ex)
         {
             await StopScreenInternalAsync();
-            MessageBox.Show(ex.Message, "Screen sharing", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(ex.Message, "แชร์หน้าจอ", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -734,7 +734,7 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             if (!token.IsCancellationRequested)
-                await Dispatcher.InvokeAsync(() => ActivityText.Text = "Screen stream ended: " + ex.Message);
+                await Dispatcher.InvokeAsync(() => ActivityText.Text = "การแชร์หน้าจอสิ้นสุด: " + ex.Message);
         }
     }
 
@@ -799,16 +799,16 @@ public sealed class PinDialog : Window
 
     public PinDialog(string deviceName = "Android device")
     {
-        Title = "Pair with " + deviceName;
+        Title = "จับคู่กับ " + deviceName;
         Width = 340;
         Height = 210;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Background = new SolidColorBrush(Color.FromRgb(28, 33, 44));
         Foreground = Brushes.White;
         var panel = new System.Windows.Controls.StackPanel { Margin = new Thickness(22) };
-        panel.Children.Add(new System.Windows.Controls.TextBlock { Text = "Enter the six-digit PIN shown on " + deviceName + ".", TextWrapping = TextWrapping.Wrap });
+        panel.Children.Add(new System.Windows.Controls.TextBlock { Text = "กรอก PIN 6 หลักที่แสดงบน " + deviceName + ".", TextWrapping = TextWrapping.Wrap });
         panel.Children.Add(_input);
-        var button = new System.Windows.Controls.Button { Content = "Verify and connect", Padding = new Thickness(12, 8, 12, 8), HorizontalAlignment = HorizontalAlignment.Right };
+        var button = new System.Windows.Controls.Button { Content = "ยืนยันและเชื่อมต่อ", Padding = new Thickness(12, 8, 12, 8), HorizontalAlignment = HorizontalAlignment.Right };
         button.Click += (_, _) => { if (_input.Text.Length == 6 && _input.Text.All(char.IsDigit)) DialogResult = true; };
         panel.Children.Add(button);
         Content = panel;

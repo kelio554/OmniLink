@@ -10,6 +10,7 @@ import android.os.BatteryManager
 import android.os.Bundle
 import android.os.Environment
 import android.os.StatFs
+import android.provider.OpenableColumns
 import android.media.AudioFormat
 import android.media.AudioTrack
 import android.media.AudioAttributes
@@ -17,6 +18,7 @@ import android.text.format.Formatter
 import android.util.Base64
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -25,6 +27,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
@@ -421,6 +424,34 @@ private fun OmniLinkApp(
     var peerBusy by remember { mutableStateOf(false) }
     var discoveredPeers by remember { mutableStateOf(emptyList<DiscoveredPeer>()) }
     var savedPeers by remember { mutableStateOf(emptyList<SavedPeer>()) }
+    var pendingFileTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
+    val context = LocalContext.current
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val target = pendingFileTarget
+        if (uri != null && target != null) {
+            peerBusy = true
+            thread {
+                val result = try {
+                    var displayName = "shared_file"
+                    var fileSize = -1L
+                    context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+                        if (cursor.moveToFirst()) {
+                            val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                            val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
+                            if (nameIndex >= 0) displayName = cursor.getString(nameIndex) ?: displayName
+                            if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) fileSize = cursor.getLong(sizeIndex)
+                        }
+                    }
+                    if (fileSize > 64L * 1024 * 1024) throw IllegalStateException("ไฟล์ใหญ่เกิน 64 MB")
+                    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: throw IllegalStateException("เปิดไฟล์ไม่ได้")
+                    PeerClient.sendFile(target.first, target.second, displayName, bytes)
+                    "ส่งไฟล์ " + displayName + " ไปยัง " + target.first + " แล้ว"
+                } catch (e: Exception) { "ส่งไฟล์ไม่สำเร็จ: " + (e.message ?: "ผิดพลาด") }
+                android.os.Handler(android.os.Looper.getMainLooper()).post { peerNotice = result; peerBusy = false }
+            }
+        }
+    }
     MaterialTheme(colorScheme = if (dark) darkColorScheme(primary = androidx.compose.ui.graphics.Color(0xFF8B9CFF), secondary = androidx.compose.ui.graphics.Color(0xFF62D6C5)) else lightColorScheme()) {
         Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
             Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 18.dp)) {
@@ -448,7 +479,7 @@ private fun OmniLinkApp(
                         Spacer(Modifier.height(8.dp))
                         Text("รหัสจับคู่", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(pin, style = MaterialTheme.typography.headlineMedium)
-                        Text("DEVICE ID  " + deviceId, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+                        Text("รหัสอุปกรณ์  " + deviceId, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
                         Spacer(Modifier.height(14.dp))
                         Button(onClick = {
                             if (running) { onStop(); running = false; notice = "หยุดบริการเครือข่ายแล้ว" }
@@ -504,6 +535,10 @@ private fun OmniLinkApp(
                                     android.os.Handler(android.os.Looper.getMainLooper()).post { peerNotice = result; peerBusy = false }
                                 }
                             }) { Text("ส่งข้อความไปปลายทาง") }
+                            OutlinedButton(enabled = !peerBusy && peerIp.isNotBlank() && peerPin.length == 6, onClick = {
+                                pendingFileTarget = Pair(peerIp.trim(), peerPin)
+                                filePicker.launch(arrayOf("*/*"))
+                            }) { Text("เลือกไฟล์ส่ง") }
                         }
                         if (savedPeers.isNotEmpty()) {
                             Spacer(Modifier.height(8.dp))

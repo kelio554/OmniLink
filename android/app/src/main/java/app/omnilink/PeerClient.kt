@@ -3,8 +3,8 @@ package app.omnilink
 import android.util.Base64
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
+import java.net.InetSocketAddress
 import java.net.Socket
-import java.security.MessageDigest
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
@@ -26,11 +26,12 @@ object PeerClient {
         return out.toString()
     }
 
-    fun request(ip: String, pin: String, command: String, payload: ByteArray? = null): String {
+    private fun authenticated(ip: String, pin: String): Triple<Socket, BufferedInputStream, BufferedOutputStream> {
         require(pin.length == 6 && pin.all { it.isDigit() }) { "กรุณาใส่ PIN 6 หลัก" }
-        Socket().use { socket ->
-            socket.connect(java.net.InetSocketAddress(ip, 43821), 5000)
-            socket.soTimeout = 10000
+        val socket = Socket()
+        try {
+            socket.connect(InetSocketAddress(ip, 43821), 5000)
+            socket.soTimeout = 15000
             val input = BufferedInputStream(socket.getInputStream())
             val output = BufferedOutputStream(socket.getOutputStream())
             val challenge = readLine(input).split("|")
@@ -38,10 +39,20 @@ object PeerClient {
             val mac = Mac.getInstance("HmacSHA256")
             mac.init(SecretKeySpec(pin.toByteArray(Charsets.UTF_8), "HmacSHA256"))
             val proof = encode(mac.doFinal(decode(challenge[1])))
-            output.write(("AUTH|$proof\n").toByteArray(Charsets.UTF_8))
+            output.write(("AUTH|" + proof + "\n").toByteArray(Charsets.UTF_8))
             output.flush()
             val auth = readLine(input)
-            if (auth != "OK|AUTH") throw SecurityException("PIN ไม่ถูกต้อง: $auth")
+            if (auth != "OK|AUTH") throw SecurityException("PIN ไม่ถูกต้อง: " + auth)
+            return Triple(socket, input, output)
+        } catch (e: Exception) {
+            socket.close()
+            throw e
+        }
+    }
+
+    fun request(ip: String, pin: String, command: String, payload: ByteArray? = null): String {
+        val (socket, input, output) = authenticated(ip, pin)
+        socket.use {
             output.write((command + "\n").toByteArray(Charsets.UTF_8))
             if (payload != null) {
                 output.write((payload.size.toString() + "\n").toByteArray(Charsets.UTF_8))
@@ -50,6 +61,21 @@ object PeerClient {
             output.flush()
             val response = readLine(input)
             if (response.startsWith("ERR|")) throw IllegalStateException(response.substringAfter("|"))
+            return response
+        }
+    }
+
+    fun sendFile(ip: String, pin: String, fileName: String, bytes: ByteArray): String {
+        require(bytes.size <= 64 * 1024 * 1024) { "ไฟล์ใหญ่เกิน 64 MB ในรุ่นนี้" }
+        val (socket, input, output) = authenticated(ip, pin)
+        socket.use {
+            val safeName = fileName.substringAfterLast('/').substringAfterLast('\\').replace('|', '_').take(120).ifBlank { "received_file" }
+            output.write("FILE\n".toByteArray(Charsets.UTF_8))
+            output.write((safeName + "|" + bytes.size + "\n").toByteArray(Charsets.UTF_8))
+            output.write(bytes)
+            output.flush()
+            val response = readLine(input)
+            if (!response.startsWith("OK|FILE|")) throw IllegalStateException(response)
             return response
         }
     }
