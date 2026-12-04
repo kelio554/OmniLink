@@ -16,8 +16,8 @@
   <StackPanel><TextBlock Text="อุปกรณ์ในเครือข่ายนี้" FontSize="16" FontWeight="SemiBold"/><TextBlock Text="ค้นหาอุปกรณ์ OmniLink ในเครือข่าย Wi-Fi เดียวกัน" Foreground="#99A5B8" FontSize="12" Margin="0,4,0,0"/></StackPanel>
   <ComboBox x:Name="DevicesBox" Grid.Column="1" Height="36" Margin="0,6,10,6" Background="#202633" Foreground="#F5F6FA" SelectionChanged="DevicesBox_SelectionChanged" DisplayMemberPath="DisplayName"/>
   <TextBox x:Name="IpBox" Grid.Column="2" Text="" VerticalContentAlignment="Center" ToolTip="IP ของอุปกรณ์"/>
-  <Button x:Name="ค้นหาอุปกรณ์Button" Grid.Column="3" Content="ค้นหาอุปกรณ์" Click="ค้นหาอุปกรณ์_Click" Margin="0,6,8,6"/>
-  <Button Grid.Column="4" Content="เชื่อมต่อ" Click="เชื่อมต่อ_Click" Margin="0,6,0,6"/>
+  <Button x:Name="DiscoverButton" Grid.Column="3" Content="ค้นหาอุปกรณ์" Click="Discover_Click" Margin="0,6,8,6"/>
+  <Button Grid.Column="4" Content="เชื่อมต่อ" Click="Connect_Click" Margin="0,6,0,6"/>
  </Grid>
 </Border>
 <TabControl Grid.Row="2" Background="#10131A" BorderThickness="0">
@@ -27,7 +27,7 @@
    <StackPanel Orientation="Horizontal" Margin="0,8,0,14"><Border Width="76" Height="76" CornerRadius="38" Background="#303B4D" ClipToBounds="True"><Image x:Name="DeviceAvatar" Stretch="UniformToFill"/></Border><StackPanel VerticalAlignment="Center" Margin="14,0,0,0"><TextBlock x:Name="SelectedDeviceName" Text="ยังไม่ได้เลือกอุปกรณ์" FontSize="18" FontWeight="SemiBold"/><TextBlock Text="โปรไฟล์อุปกรณ์ที่บันทึกไว้" Foreground="#97A3B6" FontSize="12"/></StackPanel></StackPanel>
    <TextBlock Text="จัดการอุปกรณ์ที่จับคู่ผ่านเครือข่ายภายใน" Foreground="#97A3B6" Margin="0,0,0,18"/>
    <UniformGrid Columns="3">
-    <Border Background="#1A202B" CornerRadius="12" Padding="18" Margin="0,0,12,0"><StackPanel><TextBlock Text="สถานะการเชื่อมต่อ" Foreground="#95A1B4" FontSize="10"/><TextBlock x:Name="เชื่อมต่อionValue" Text="Offline" FontSize="20" Margin="0,8,0,0"/></StackPanel></Border>
+    <Border Background="#1A202B" CornerRadius="12" Padding="18" Margin="0,0,12,0"><StackPanel><TextBlock Text="สถานะการเชื่อมต่อ" Foreground="#95A1B4" FontSize="10"/><TextBlock x:Name="ConnectionValue" Text="Offline" FontSize="20" Margin="0,8,0,0"/></StackPanel></Border>
     <Border Background="#1A202B" CornerRadius="12" Padding="18" Margin="0,0,12,0"><StackPanel><TextBlock Text="แบตเตอรี่" Foreground="#95A1B4" FontSize="10"/><TextBlock x:Name="BatteryValue" Text="—" FontSize="20" Margin="0,8,0,0"/></StackPanel></Border>
     <Border Background="#1A202B" CornerRadius="12" Padding="18"><StackPanel><TextBlock Text="พื้นที่จัดเก็บคงเหลือ" Foreground="#95A1B4" FontSize="10"/><TextBlock x:Name="StorageValue" Text="—" FontSize="20" Margin="0,8,0,0"/></StackPanel></Border>
    </UniformGrid>
@@ -35,7 +35,7 @@
     <Border Background="#1A202B" CornerRadius="12" Padding="18" Margin="0,0,12,0"><StackPanel><TextBlock Text="อุปกรณ์" Foreground="#95A1B4" FontSize="10"/><TextBlock x:Name="PhoneNameValue" Text="—" FontSize="18" Margin="0,8,0,0"/></StackPanel></Border>
     <Border Background="#1A202B" CornerRadius="12" Padding="18"><StackPanel><TextBlock Text="พลังงาน" Foreground="#95A1B4" FontSize="10"/><TextBlock x:Name="ChargingValue" Text="—" FontSize="18" Margin="0,8,0,0"/></StackPanel></Border>
    </UniformGrid>
-   <Border Background="#1A202B" CornerRadius="12" Padding="20" Margin="0,16,0,0"><StackPanel><TextBlock Text="กิจกรรมล่าสุด" FontSize="17" FontWeight="SemiBold"/><TextBlock x:Name="ActivityText" Text="ค้นหาอุปกรณ์ your phone to start." Foreground="#A6B0C1" Margin="0,8,0,0" TextWrapping="Wrap"/></StackPanel></Border>
+   <Border Background="#1A202B" CornerRadius="12" Padding="20" Margin="0,16,0,0"><StackPanel><TextBlock Text="กิจกรรมล่าสุด" FontSize="17" FontWeight="SemiBold"/><TextBlock x:Name="ActivityText" Text="ค้นหาอุปกรณ์เพื่อเริ่มต้น" Foreground="#A6B0C1" Margin="0,8,0,0" TextWrapping="Wrap"/></StackPanel></Border>
   </StackPanel></ScrollViewer>
  </TabItem>
  <TabItem Header="รับส่งไฟล์">
@@ -47,7 +47,7 @@
   </Grid>
  </TabItem>
  <TabItem Header="คลิปบอร์ด">
-  <StackPanel Margin="18"><TextBlock Text="แชร์คลิปบอร์ดสองทาง" FontSize="23" FontWeight="SemiBold"/><TextBlock Text="ส่งข้อความไปยัง Android หรือดึงข้อความจากคลิปบอร์ดของอุปกรณ์" Foreground="#9AA6B8" TextWrapping="Wrap" Margin="0,6,0,12"/><TextBox x:Name="คลิปบอร์ดBox" Height="190" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/><WrapPanel><Button Content="ส่งไปยังอุปกรณ์" Click="Sendคลิปบอร์ด_Click"/><Button Content="ส่งไปยังอุปกรณ์ที่บันทึกทั้งหมด" Click="Sendคลิปบอร์ดToAll_Click"/><Button Content="รับจากอุปกรณ์" Click="Getคลิปบอร์ด_Click"/></WrapPanel></StackPanel>
+  <StackPanel Margin="18"><TextBlock Text="แชร์คลิปบอร์ดสองทาง" FontSize="23" FontWeight="SemiBold"/><TextBlock Text="ส่งข้อความไปยัง Android หรือดึงข้อความจากคลิปบอร์ดของอุปกรณ์" Foreground="#9AA6B8" TextWrapping="Wrap" Margin="0,6,0,12"/><TextBox x:Name="ClipboardBox" Height="190" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/><WrapPanel><Button Content="ส่งไปยังอุปกรณ์" Click="SendClipboard_Click"/><Button Content="ส่งไปยังอุปกรณ์ที่บันทึกทั้งหมด" Click="SendClipboardToAll_Click"/><Button Content="รับจากอุปกรณ์" Click="GetClipboard_Click"/></WrapPanel></StackPanel>
  </TabItem>
  <TabItem Header="แชร์หน้าจอ">
   <Grid Margin="18">
@@ -57,7 +57,7 @@
   </Grid>
  </TabItem>
  <TabItem Header="ความปลอดภัย">
-  <StackPanel Margin="18"><TextBlock Text="การจับคู่และความเป็นส่วนตัว" FontSize="23" FontWeight="SemiBold"/><Button Content="เลือกรูปโปรไฟล์อุปกรณ์ที่เลือก" HorizontalAlignment="Left" Margin="0,12,0,6" Click="SetProfileImage_Click"/><TextBlock Text="รูปอุปกรณ์จะถูกจัดเก็บไว้ในคอมพิวเตอร์นี้" Foreground="#9AA6B8" Margin="0,0,0,12"/><Button Content="ตรวจสอบสถานะอุปกรณ์ทั้งหมด" HorizontalAlignment="Left" Click="RefreshAllDevices_Click"/><TextBlock x:Name="GroupStatusText" Text="ยังไม่ได้ตรวจสอบสถานะกลุ่ม" Foreground="#B9C4D5" TextWrapping="Wrap" Margin="0,12,0,0"/><TextBlock Text="ค้นหาอุปกรณ์y broadcasts only a device name and identifier. The six-digit pairing PIN is never sent in the discovery packet. Every TCP session must authenticate before commands are accepted." Foreground="#B9C4D5" TextWrapping="Wrap" Margin="0,8,0,14"/><TextBlock Text="Use trusted private Wi-Fi only. This version does not encrypt LAN payloads, so do not use it on public or untrusted networks." Foreground="#E5B46A" TextWrapping="Wrap"/><TextBlock Text="สามารถเพิ่มเมนู OmniLink ใน Windows Explorer ด้วยสคริปต์ PowerShell ที่ให้มา" Foreground="#B9C4D5" TextWrapping="Wrap" Margin="0,14,0,0"/></StackPanel>
+  <StackPanel Margin="18"><TextBlock Text="การจับคู่และความเป็นส่วนตัว" FontSize="23" FontWeight="SemiBold"/><Button Content="เลือกรูปโปรไฟล์อุปกรณ์ที่เลือก" HorizontalAlignment="Left" Margin="0,12,0,6" Click="SetProfileImage_Click"/><TextBlock Text="รูปอุปกรณ์จะถูกจัดเก็บไว้ในคอมพิวเตอร์นี้" Foreground="#9AA6B8" Margin="0,0,0,12"/><Button Content="ตรวจสอบสถานะอุปกรณ์ทั้งหมด" HorizontalAlignment="Left" Click="RefreshAllDevices_Click"/><TextBlock x:Name="GroupStatusText" Text="ยังไม่ได้ตรวจสอบสถานะกลุ่ม" Foreground="#B9C4D5" TextWrapping="Wrap" Margin="0,12,0,0"/><TextBlock Text="ระบบค้นหาจะส่งเพียงชื่อและรหัสอุปกรณ์เท่านั้น ไม่ส่ง PIN ผ่านแพ็กเก็ตค้นหา ทุกการเชื่อมต่อ TCP ต้องยืนยันตัวตนก่อนใช้งาน" Foreground="#B9C4D5" TextWrapping="Wrap" Margin="0,8,0,14"/><TextBlock Text="ใช้เฉพาะเครือข่าย Wi-Fi ส่วนตัวที่เชื่อถือได้ ข้อมูลในเครือข่ายรุ่นนี้ยังไม่ได้เข้ารหัส ไม่ควรใช้บนเครือข่ายสาธารณะ" Foreground="#E5B46A" TextWrapping="Wrap"/><TextBlock Text="สามารถเพิ่มเมนู OmniLink ใน Windows Explorer ด้วยสคริปต์ PowerShell ที่ให้มา" Foreground="#B9C4D5" TextWrapping="Wrap" Margin="0,14,0,0"/></StackPanel>
  </TabItem>
 </TabControl>
 <TextBlock Grid.Row="3" Text="OMNILINK • เครือข่ายภายใน • TCP 43821 / UDP 43822" Foreground="#687589" FontSize="10" Margin="2,14,0,0"/>
