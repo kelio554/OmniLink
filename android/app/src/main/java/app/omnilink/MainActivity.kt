@@ -424,11 +424,11 @@ private fun OmniLinkApp(
     var peerBusy by remember { mutableStateOf(false) }
     var discoveredPeers by remember { mutableStateOf(emptyList<DiscoveredPeer>()) }
     var savedPeers by remember { mutableStateOf(emptyList<SavedPeer>()) }
-    var pendingFileTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var pendingFileTargets by remember { mutableStateOf(emptyList<SavedPeer>()) }
     val context = LocalContext.current
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        val target = pendingFileTarget
-        if (uri != null && target != null) {
+        val targets = pendingFileTargets
+        if (uri != null && targets.isNotEmpty()) {
             peerBusy = true
             thread {
                 val result = try {
@@ -445,8 +445,16 @@ private fun OmniLinkApp(
                     if (fileSize > 64L * 1024 * 1024) throw IllegalStateException("ไฟล์ใหญ่เกิน 64 MB")
                     val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                         ?: throw IllegalStateException("เปิดไฟล์ไม่ได้")
-                    PeerClient.sendFile(target.first, target.second, displayName, bytes)
-                    "ส่งไฟล์ " + displayName + " ไปยัง " + target.first + " แล้ว"
+                    var sent = 0
+                    val errors = mutableListOf<String>()
+                    targets.forEach { target ->
+                        try {
+                            PeerClient.sendFile(target.ip, target.pin, displayName, bytes)
+                            sent++
+                        } catch (e: Exception) { errors.add(target.name + ": " + (e.message ?: "ผิดพลาด")) }
+                    }
+                    "ส่งไฟล์ " + displayName + " สำเร็จ " + sent + "/" + targets.size + " เครื่อง" +
+                        if (errors.isEmpty()) "" else " • " + errors.joinToString("; ")
                 } catch (e: Exception) { "ส่งไฟล์ไม่สำเร็จ: " + (e.message ?: "ผิดพลาด") }
                 android.os.Handler(android.os.Looper.getMainLooper()).post { peerNotice = result; peerBusy = false }
             }
@@ -536,9 +544,14 @@ private fun OmniLinkApp(
                                 }
                             }) { Text("ส่งข้อความไปปลายทาง") }
                             OutlinedButton(enabled = !peerBusy && peerIp.isNotBlank() && peerPin.length == 6, onClick = {
-                                pendingFileTarget = Pair(peerIp.trim(), peerPin)
+                                val targetName = discoveredPeers.firstOrNull { it.ip == peerIp.trim() }?.name ?: peerIp.trim()
+                                pendingFileTargets = listOf(SavedPeer(targetName, peerIp.trim(), peerPin))
                                 filePicker.launch(arrayOf("*/*"))
                             }) { Text("เลือกไฟล์ส่ง") }
+                            OutlinedButton(enabled = !peerBusy && savedPeers.isNotEmpty(), onClick = {
+                                pendingFileTargets = savedPeers
+                                filePicker.launch(arrayOf("*/*"))
+                            }) { Text("ส่งไฟล์ไปทุกเครื่อง") }
                         }
                         if (savedPeers.isNotEmpty()) {
                             Spacer(Modifier.height(8.dp))
