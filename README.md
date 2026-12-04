@@ -43,9 +43,11 @@ When Desktop Commander is connected to the same Termux environment, it can execu
 - Displays a six-digit PIN for other devices to connect to this PC.
 - Automatically discovers peers at startup and on demand, then reconnects to saved devices.
 - Uses a persistent host PIN and encrypts saved peer PINs with Windows DPAPI.
-- Multiple saved peers, group status refresh, and group clipboard/file sending.
+- Multiple saved peers, selectable multi-device groups, group status refresh, group clipboard/file sending, and group system commands.
 - Peer host supports status, clipboard, file upload, file listing and file download.
 - Two-way clipboard and file transfer with Android.
+- Remote system status and supported controls (volume, Wi-Fi, lock/sleep, settings launch and sounds); Android-only controls are shown as unavailable on Windows.
+- Per-device local display aliases and profile pictures; multi-select groups for clipboard, file and supported control actions.
 - Live receiver for Android-approved screen and available playback-audio streams.
 - Stream Windows playback audio to Android or another Windows device.
 - Share the Windows desktop screen with Android or another Windows device.
@@ -68,7 +70,7 @@ Files received by Android are stored in the app-specific Downloads/Pegasus folde
 
 ## Security and platform boundaries
 
-- Pairing uses a fresh HMAC-SHA256 challenge-response; the PIN is not sent directly. Windows stores peer PINs and its host PIN using DPAPI; Android encrypts its peer list using Android Keystore.
+- Wi-Fi pairing uses a fresh HMAC-SHA256 challenge-response; the PIN is not sent directly over TCP. BLE bootstrap exposes the Wi-Fi endpoint only through an encrypted Bluetooth GATT characteristic that requires a bonded link. Windows stores peer PINs and its host PIN using DPAPI; Android encrypts its peer list using Android Keystore.
 - The PIN is six digits and captured challenge/proof data can still be brute-forced offline. This is not a production-grade trust model.
 - After the PIN challenge-response, TCP payloads are encrypted and authenticated with AES-256-GCM using independent client-to-server and server-to-client keys derived from the PIN and a fresh server nonce.
 - Discovery metadata (device name and ID) is broadcast on the local network. Do not forward TCP 43821 or UDP 43822 to the internet. A six-digit first-pair PIN is not a high-entropy credential; do not reuse it elsewhere.
@@ -76,7 +78,7 @@ Files received by Android are stored in the app-specific Downloads/Pegasus folde
 - Android automatically searches on app launch and retries discovery/reconnection every 30 seconds while the app is open. Windows does the same while its app is open.
 - Android clipboard reads can be denied when Pegasus is not foregrounded; clipboard access is user initiated, not silently monitored.
 - Screen capture and Android playback-audio capture require explicit user permission; some apps can opt out of playback capture.
-- Bluetooth LE bootstrap/automatic pairing and remote toggles for protected Android system settings are not implemented.
+- Bluetooth LE bootstrap pairing is available for a two-minute owner-initiated window. The GATT PIN characteristic requires an encrypted, bonded Bluetooth link; Android may show its normal system Bluetooth pairing confirmation. After the BLE handoff, the peer is verified and all normal traffic continues over the encrypted Wi-Fi transport.
 - File transfers are streamed and limited to 1 GB per file. The receiving device needs enough free storage.
 - Screen/audio sharing is user initiated. Windows can host desktop capture and audio output; Android can receive a remote screen and send permitted screen/audio capture. Android MediaProjection and microphone/playback permissions remain controlled by Android.
 

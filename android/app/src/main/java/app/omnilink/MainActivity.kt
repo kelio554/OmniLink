@@ -487,6 +487,10 @@ private fun OmniLinkApp(
     val context = LocalContext.current
     var discoveredPeers by remember { mutableStateOf(emptyList<DiscoveredPeer>()) }
     var savedPeers by remember { mutableStateOf(loadSavedPeers(context)) }
+    var selectedPeerIds by remember { mutableStateOf(setOf<String>()) }
+    val selectedGroupPeers = savedPeers.filter {
+        selectedPeerIds.isEmpty() || (it.deviceId.ifBlank { it.ip }) in selectedPeerIds
+    }
     var pendingFileTargets by remember { mutableStateOf(emptyList<SavedPeer>()) }
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val targets = pendingFileTargets
@@ -533,6 +537,19 @@ private fun OmniLinkApp(
     var remoteFiles by remember { mutableStateOf(emptyList<RemotePeerFile>()) }
     var remoteFileStatus by remember { mutableStateOf("ยังไม่ได้เรียกดูไฟล์จากอุปกรณ์อื่น") }
 
+    var bleWindowOpen by remember { mutableStateOf(BlePairing.isWindowOpen) }
+    val openBleWindow: () -> Unit = {
+        if (!BlePairing.isBluetoothOn(context)) peerNotice = "กรุณาเปิด Bluetooth ก่อน"
+        else if (BlePairing.openWindow(context)) {
+            bleWindowOpen = true
+            peerNotice = "เปิดโหมดจับคู่ Bluetooth 2 นาที: เครื่องอื่นที่เปิด Pegasus จะพบและเชื่อมต่อ Wi-Fi ให้อัตโนมัติ"
+        } else peerNotice = "เปิดโหมดจับคู่ Bluetooth ไม่สำเร็จ"
+    }
+    val blePermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { _ ->
+        if (BlePairing.hasPermissions(context)) openBleWindow() else peerNotice = "ต้องอนุญาต Bluetooth เพื่อจับคู่อัตโนมัติ"
+    }
+    LaunchedEffect(Unit) { while (true) { bleWindowOpen = BlePairing.isWindowOpen; delay(1_000) } }
+
     val scanAndConnect: () -> Unit = {
         if (!peerBusy) {
             peerBusy = true
@@ -540,10 +557,26 @@ private fun OmniLinkApp(
             val knownPeers = savedPeers.toList()
             thread(name = "Pegasus-AutoDiscovery") {
                 val found = try { PeerDiscovery.scan(context).filterNot { it.deviceId == deviceId } } catch (_: Exception) { emptyList() }
-                val refreshed = knownPeers.map { known ->
+                val refreshedKnown = knownPeers.map { known ->
                     val discovered = found.firstOrNull { (known.deviceId.isNotBlank() && it.deviceId == known.deviceId) || it.ip == known.ip }
                     if (discovered == null) known else known.copy(name = discovered.name, ip = discovered.ip, deviceId = discovered.deviceId)
                 }
+                // Bluetooth LE bootstrap: devices in pairing mode hand over IP+PIN, then everything continues over Wi-Fi.
+                val blePaired = mutableListOf<SavedPeer>()
+                val bleNames = mutableListOf<String>()
+                if (BlePairing.hasPermissions(context) && BlePairing.isBluetoothOn(context)) {
+                    val skip = (refreshedKnown.map { it.deviceId } + deviceId).filter { it.isNotBlank() }.toSet()
+                    BlePairing.discover(context, 3500, skip).forEach { info ->
+                        try {
+                            val check = PeerClient.request(info.ip, info.pin, "STATUS")
+                            if (check.startsWith("OK|STATUS")) {
+                                blePaired.add(SavedPeer(info.name, info.ip, info.pin, info.deviceId))
+                                bleNames.add(info.name)
+                            }
+                        } catch (_: Exception) { }
+                    }
+                }
+                val refreshed = refreshedKnown + blePaired
                 var online = 0
                 val states = mutableListOf<String>()
                 refreshed.forEach { target ->
@@ -563,7 +596,47 @@ private fun OmniLinkApp(
                     savedPeers = refreshed
                     saveSavedPeers(context, refreshed)
                     peerNotice = "พบ ${found.size} เครื่อง • อัตโนมัติออนไลน์ $online/${refreshed.size} เครื่อง • เครื่องใหม่รอ PIN $unknownCount เครื่อง"
+                    if (bleNames.isNotEmpty()) peerNotice += "\nจับคู่ผ่าน Bluetooth แล้วเชื่อมต่อ Wi-Fi อัตโนมัติ: " + bleNames.joinToString(", ")
                     if (states.isNotEmpty()) peerNotice += "\n" + states.joinToString(" • ")
+                    peerBusy = false
+                }
+            }
+        }
+    }
+
+    val runGroupCommand: (String, String) -> Unit = { label, command ->
+        val targets = selectedGroupPeers
+        if (peerBusy) {
+            peerNotice = "กำลังทำงานอื่นอยู่ กรุณารอสักครู่"
+        } else if (targets.isEmpty()) {
+            peerNotice = "ยังไม่มีอุปกรณ์ที่จับคู่ไว้"
+        } else {
+            peerBusy = true
+            peerNotice = "กำลัง$label ${targets.size} เครื่อง…"
+            thread(name = "Pegasus-GroupCommand") {
+                var succeeded = 0
+                val details = mutableListOf<String>()
+                targets.forEach { target ->
+                    try {
+                        val response = PeerClient.request(target.ip, target.pin, command)
+                        if (!response.startsWith("OK|")) throw IllegalStateException(response)
+                        succeeded++
+                        if (command == "INFO") {
+                            val parts = response.split("|")
+                            if (parts.size == 3) {
+                                val info = String(Base64.decode(parts[2], Base64.URL_SAFE or Base64.NO_WRAP), Charsets.UTF_8)
+                                val summary = info.lines().filter { it.startsWith("battery=") || it.startsWith("wifi=") || it.startsWith("internet=") || it.startsWith("storage_free_mb=") }
+                                details.add(target.name + ": " + summary.joinToString(", "))
+                            }
+                        }
+                    } catch (e: Exception) {
+                        details.add(target.name + ": " + (e.message ?: "ผิดพลาด"))
+                    }
+                }
+                val result = "$label สำเร็จ $succeeded/${targets.size} เครื่อง" +
+                    if (details.isEmpty()) "" else "\n" + details.joinToString("\n")
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    peerNotice = result
                     peerBusy = false
                 }
             }
@@ -636,6 +709,11 @@ private fun OmniLinkApp(
                         Text("ค้นหาอุปกรณ์ใน Wi-Fi เดียวกัน หรือกรอก IP และ PIN ด้วยตนเอง", style = MaterialTheme.typography.bodySmall)
                         Spacer(Modifier.height(8.dp))
                         OutlinedButton(enabled = !peerBusy, onClick = scanAndConnect) { Text(if (peerBusy) "กำลังค้นหา/เชื่อมต่อ…" else "ค้นหาและเชื่อมต่ออัตโนมัติ") }
+                        Spacer(Modifier.height(4.dp))
+                        OutlinedButton(enabled = !bleWindowOpen, onClick = {
+                            if (BlePairing.hasPermissions(context)) openBleWindow() else blePermissionLauncher.launch(BlePairing.requiredPermissions())
+                        }) { Text(if (bleWindowOpen) "โหมดจับคู่ Bluetooth เปิดอยู่…" else "เปิดโหมดจับคู่ Bluetooth (2 นาที)") }
+                        Text("เครื่องที่เปิดโหมดนี้จะถูกพบผ่าน Bluetooth แล้วเชื่อมต่อต่อด้วย Wi-Fi อัตโนมัติ", style = MaterialTheme.typography.labelSmall)
                         discoveredPeers.forEach { found ->
                             TextButton(onClick = { peerIp = found.ip; peerNotice = "เลือก ${found.name} แล้ว กรุณาใส่ PIN" }) {
                                 Text("${found.name}  •  ${found.ip}")
@@ -680,19 +758,36 @@ private fun OmniLinkApp(
                                 filePicker.launch(arrayOf("*/*"))
                             }) { Text("เลือกไฟล์ส่ง") }
                             OutlinedButton(enabled = !peerBusy && savedPeers.isNotEmpty(), onClick = {
-                                pendingFileTargets = savedPeers
+                                pendingFileTargets = selectedGroupPeers
                                 filePicker.launch(arrayOf("*/*"))
-                            }) { Text("ส่งไฟล์ไปทุกเครื่อง") }
+                            }) { Text(if (selectedPeerIds.isEmpty()) "ส่งไฟล์ไปทุกเครื่อง" else "ส่งไฟล์ไปเครื่องที่เลือก (${selectedGroupPeers.size})") }
                         }
                         if (savedPeers.isNotEmpty()) {
                             Spacer(Modifier.height(8.dp))
                             Text("อุปกรณ์ที่บันทึก (${savedPeers.size})", style = MaterialTheme.typography.titleMedium)
+                            Text("เลือกอุปกรณ์สำหรับคำสั่งกลุ่ม • ไม่เลือก = ทุกเครื่อง", style = MaterialTheme.typography.bodySmall)
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                OutlinedButton(enabled = !peerBusy, onClick = { runGroupCommand("ตรวจสถานะ", "INFO") }) { Text("ตรวจสถานะกลุ่ม") }
+                                OutlinedButton(enabled = !peerBusy, onClick = { runGroupCommand("เปิดหน้าตั้งค่า Wi-Fi", "CTRL|WIFI|toggle") }) { Text("ตั้งค่า Wi-Fi กลุ่ม") }
+                                OutlinedButton(enabled = !peerBusy, onClick = { runGroupCommand("เล่นเสียง", "CTRL|PLAY|notification|5") }) { Text("เล่นเสียงกลุ่ม") }
+                                OutlinedButton(enabled = !peerBusy, onClick = { runGroupCommand("หยุดเสียง", "CTRL|STOP") }) { Text("หยุดเสียงกลุ่ม") }
+                            }
                             savedPeers.forEach { target ->
+                                val peerKey = target.deviceId.ifBlank { target.ip }
                                 Column(Modifier.fillMaxWidth()) {
                                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                                        Text("${target.name} • ${target.ip}", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                                        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                                            Checkbox(
+                                                checked = peerKey in selectedPeerIds,
+                                                onCheckedChange = { checked ->
+                                                    selectedPeerIds = if (checked) selectedPeerIds + peerKey else selectedPeerIds - peerKey
+                                                }
+                                            )
+                                            Text("${target.name} • ${target.ip}", style = MaterialTheme.typography.bodySmall)
+                                        }
                                         TextButton(onClick = {
                                             savedPeers = savedPeers.filterNot { it.ip == target.ip }
+                                            selectedPeerIds = selectedPeerIds - peerKey
                                             saveSavedPeers(context, savedPeers)
                                         }) { Text("ลบ") }
                                     }
@@ -748,7 +843,7 @@ private fun OmniLinkApp(
                                 }
                             }
                             OutlinedButton(enabled = !peerBusy && clipText.isNotEmpty(), onClick = {
-                                val targets = savedPeers
+                                val targets = selectedGroupPeers
                                 peerBusy = true
                                 thread {
                                     var sent = 0
@@ -762,7 +857,7 @@ private fun OmniLinkApp(
                                     val summary = "ส่งสำเร็จ $sent/${targets.size} เครื่อง" + if (errors.isEmpty()) "" else " • " + errors.joinToString("; ")
                                     android.os.Handler(android.os.Looper.getMainLooper()).post { peerNotice = summary; peerBusy = false }
                                 }
-                            }) { Text("ส่งข้อความไปทุกเครื่อง") }
+                            }) { Text(if (selectedPeerIds.isEmpty()) "ส่งข้อความไปทุกเครื่อง" else "ส่งข้อความไปเครื่องที่เลือก (${selectedGroupPeers.size})") }
                         }
                         Text(peerNotice, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                     }

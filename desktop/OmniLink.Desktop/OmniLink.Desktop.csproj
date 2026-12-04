@@ -5,7 +5,7 @@
     <UseWPF>true</UseWPF>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <AssemblyName>OmniLink</AssemblyName>
+    <AssemblyName>Pegasus</AssemblyName>
     <RootNamespace>OmniLink.Desktop</RootNamespace>
   </PropertyGroup>
   <ItemGroup>

@@ -23,10 +23,11 @@ public sealed class DeviceProfile
     public string Ip { get; set; } = "";
     public string DeviceId { get; set; } = "";
     public string AvatarPath { get; set; } = "";
+    public string Alias { get; set; } = "";
     public string ProtectedPin { get; set; } = "";
     [JsonIgnore] public string Pin { get; set; } = "";
     public string LastStatus { get; set; } = "รอตรวจสอบ";
-    public string DisplayName => Name + "  •  " + Ip + (string.IsNullOrWhiteSpace(LastStatus) ? "" : "  •  " + LastStatus);
+    public string DisplayName => (string.IsNullOrWhiteSpace(Alias) ? Name : Alias) + "  •  " + Ip + (string.IsNullOrWhiteSpace(LastStatus) ? "" : "  •  " + LastStatus);
 }
 
 public sealed class RemoteFileItem
@@ -65,6 +66,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         DevicesBox.ItemsSource = _devices;
+        GroupDevicesBox.ItemsSource = _devices;
         try
         {
             string appDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Pegasus");
@@ -315,7 +317,8 @@ public partial class MainWindow : Window
 
     private void LoadSelectedAvatar(DeviceProfile profile)
     {
-        SelectedDeviceName.Text = profile.Name;
+        SelectedDeviceName.Text = string.IsNullOrWhiteSpace(profile.Alias) ? profile.Name : profile.Alias;
+        if (DeviceAliasBox != null) DeviceAliasBox.Text = profile.Alias;
         try
         {
             if (File.Exists(profile.AvatarPath))
@@ -331,6 +334,21 @@ public partial class MainWindow : Window
             else DeviceAvatar.Source = null;
         }
         catch { DeviceAvatar.Source = null; }
+    }
+
+    private void SaveProfileName_Click(object sender, RoutedEventArgs e)
+    {
+        if (DevicesBox.SelectedItem is not DeviceProfile profile)
+        {
+            MessageBox.Show("กรุณาเลือกอุปกรณ์ก่อน", "Pegasus");
+            return;
+        }
+        string alias = DeviceAliasBox.Text.Trim();
+        profile.Alias = alias.Length > 40 ? alias[..40] : alias;
+        SaveProfiles();
+        LoadSelectedAvatar(profile);
+        DevicesBox.Items.Refresh();
+        ActivityText.Text = "บันทึกชื่อเรียกอุปกรณ์แล้ว";
     }
 
     private void SetProfileImage_Click(object sender, RoutedEventArgs e)
@@ -411,6 +429,91 @@ public partial class MainWindow : Window
         }
     }
 
+    private async Task SendRemoteControlAsync(string command)
+    {
+        try
+        {
+            var (client, stream) = await OpenAuthenticatedAsync();
+            using (client)
+            {
+                await WriteLineAsync(stream, command);
+                string response = await ReadLineAsync(stream);
+                if (!response.StartsWith("OK|", StringComparison.Ordinal))
+                    throw new IOException(response);
+                ControlStatusText.Text = "สำเร็จ: " + response;
+                if (command == "INFO") DisplayRemoteInfo(response);
+            }
+        }
+        catch (Exception ex)
+        {
+            ControlStatusText.Text = "คำสั่งไม่สำเร็จ: " + ex.Message;
+        }
+    }
+
+    private void DisplayRemoteInfo(string response)
+    {
+        try
+        {
+            var parts = response.Split('|');
+            if (parts.Length != 3 || parts[1] != "INFO") throw new FormatException("รูปแบบข้อมูล INFO ไม่ถูกต้อง");
+            string decoded = Encoding.UTF8.GetString(DecodeBase64UrlBytes(parts[2]));
+            ControlInfoText.Text = string.Join(Environment.NewLine, decoded.Split('
+').Select(line =>
+            {
+                int split = line.IndexOf('=');
+                return split > 0 ? line[..split] + ": " + line[(split + 1)..] : line;
+            }));
+        }
+        catch (Exception ex) { ControlInfoText.Text = "อ่านสถานะไม่สำเร็จ: " + ex.Message; }
+    }
+
+    private async void ControlButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is System.Windows.Controls.Button button && button.Tag is string command)
+            await SendRemoteControlAsync(command);
+    }
+
+    private async void ControlGroupButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.Button button || button.Tag is not string command) return;
+        var targets = SelectedGroupTargets();
+        if (targets.Count == 0)
+        {
+            ControlStatusText.Text = "ยังไม่มีอุปกรณ์ในกลุ่ม";
+            return;
+        }
+
+        int succeeded = 0;
+        var failures = new List<string>();
+        foreach (var profile in targets)
+        {
+            try
+            {
+                string? profilePin = ResolveProfilePin(profile);
+                if (profilePin == null) { failures.Add(profile.Name + ": ยกเลิกการจับคู่"); continue; }
+                var (client, stream) = await OpenAuthenticatedAsync(profile.Ip, profilePin);
+                using (client)
+                {
+                    await WriteLineAsync(stream, command);
+                    string response = await ReadLineAsync(stream);
+                    if (!response.StartsWith("OK|", StringComparison.Ordinal)) throw new IOException(response);
+                    succeeded++;
+                }
+            }
+            catch (Exception ex) { failures.Add(profile.Name + ": " + ex.Message); }
+        }
+
+        ControlStatusText.Text = "คำสั่งกลุ่มสำเร็จ " + succeeded + "/" + targets.Count + " เครื่อง";
+        if (failures.Count > 0)
+            MessageBox.Show(string.Join(Environment.NewLine, failures), "ผลคำสั่งกลุ่ม", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+    private async void SetVolume_Click(object sender, RoutedEventArgs e) =>
+        await SendRemoteControlAsync("CTRL|VOLUME|music|" + ((int)RemoteVolumeSlider.Value).ToString());
+
+    private async void SetBrightness_Click(object sender, RoutedEventArgs e) =>
+        await SendRemoteControlAsync("CTRL|BRIGHTNESS|" + ((int)RemoteBrightnessSlider.Value).ToString());
+
     private async void SendClipboard_Click(object sender, RoutedEventArgs e)
     {
         try
@@ -476,14 +579,15 @@ public partial class MainWindow : Window
 
     private async void SendClipboardToAll_Click(object sender, RoutedEventArgs e)
     {
-        if (_devices.Count == 0) { MessageBox.Show("กรุณาค้นหาและบันทึกอุปกรณ์อย่างน้อยหนึ่งเครื่องก่อน", "Pegasus"); return; }
+        var targets = SelectedGroupTargets();
+        if (targets.Count == 0) { MessageBox.Show("กรุณาค้นหาและบันทึกอุปกรณ์อย่างน้อยหนึ่งเครื่องก่อน", "Pegasus"); return; }
         byte[] payload = Encoding.UTF8.GetBytes(ClipboardBox.Text);
         if (payload.Length > 1000000) { MessageBox.Show("ข้อความคลิปบอร์ดจำกัดที่ 1 MB", "Pegasus"); return; }
         string originalIp = IpBox.Text;
         string originalPin = _pin;
         int sent = 0;
         var failures = new List<string>();
-        foreach (var profile in _devices.ToList())
+        foreach (var profile in targets)
         {
             string? profilePin = ResolveProfilePin(profile);
             if (profilePin == null) { failures.Add(profile.Name + ": ยังไม่ได้จับคู่"); continue; }
@@ -507,8 +611,14 @@ public partial class MainWindow : Window
         }
         IpBox.Text = originalIp;
         _pin = originalPin;
-        ActivityText.Text = "ส่งคลิปบอร์ดสำเร็จ " + sent + " จาก " + _devices.Count + " เครื่องที่บันทึกไว้";
+        ActivityText.Text = "ส่งคลิปบอร์ดสำเร็จ " + sent + " จาก " + targets.Count + " เครื่องที่เลือก";
         if (failures.Count > 0) MessageBox.Show(string.Join(Environment.NewLine, failures), "ผลการส่งคลิปบอร์ดไปยังกลุ่ม", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+    private List<DeviceProfile> SelectedGroupTargets()
+    {
+        var selected = GroupDevicesBox.SelectedItems.Cast<DeviceProfile>().ToList();
+        return selected.Count > 0 ? selected : _devices.ToList();
     }
 
     private string? ResolveProfilePin(DeviceProfile profile)
@@ -575,14 +685,15 @@ public partial class MainWindow : Window
 
     private async void SendFileToAll_Click(object sender, RoutedEventArgs e)
     {
-        if (_devices.Count == 0) { MessageBox.Show("กรุณาค้นหาและบันทึกอุปกรณ์อย่างน้อยหนึ่งเครื่องก่อน", "Pegasus"); return; }
+        var targets = SelectedGroupTargets();
+        if (targets.Count == 0) { MessageBox.Show("กรุณาค้นหาและบันทึกอุปกรณ์อย่างน้อยหนึ่งเครื่องก่อน", "Pegasus"); return; }
         var picker = new OpenFileDialog { Title = "เลือกไฟล์เพื่อส่งไปยังอุปกรณ์ที่บันทึกไว้" };
         if (picker.ShowDialog() != true) return;
         string originalIp = IpBox.Text;
         string originalPin = _pin;
         int sent = 0;
         var failures = new List<string>();
-        foreach (var profile in _devices.ToList())
+        foreach (var profile in targets)
         {
             string? profilePin = ResolveProfilePin(profile);
             if (profilePin == null) { failures.Add(profile.Name + ": ยังไม่ได้จับคู่"); continue; }
@@ -598,7 +709,7 @@ public partial class MainWindow : Window
         }
         IpBox.Text = originalIp;
         _pin = originalPin;
-        ActivityText.Text = "ส่งไฟล์สำเร็จ " + sent + " จาก " + _devices.Count + " เครื่องที่บันทึกไว้";
+        ActivityText.Text = "ส่งไฟล์สำเร็จ " + sent + " จาก " + targets.Count + " เครื่องที่เลือก";
         if (failures.Count > 0) MessageBox.Show(string.Join(Environment.NewLine, failures), "ผลการส่งไฟล์ไปยังกลุ่ม", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 

@@ -49,6 +49,35 @@
  <TabItem Header="คลิปบอร์ด">
   <StackPanel Margin="18"><TextBlock Text="แชร์คลิปบอร์ดสองทาง" FontSize="23" FontWeight="SemiBold"/><TextBlock Text="ส่งข้อความไปยัง Android หรือดึงข้อความจากคลิปบอร์ดของอุปกรณ์" Foreground="#9AA6B8" TextWrapping="Wrap" Margin="0,6,0,12"/><TextBox x:Name="ClipboardBox" Height="190" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/><WrapPanel><Button Content="ส่งไปยังอุปกรณ์" Click="SendClipboard_Click"/><Button Content="ส่งไปยังอุปกรณ์ที่บันทึกทั้งหมด" Click="SendClipboardToAll_Click"/><Button Content="รับจากอุปกรณ์" Click="GetClipboard_Click"/></WrapPanel></StackPanel>
  </TabItem>
+ <TabItem Header="ควบคุมระบบ">
+  <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="18">
+   <TextBlock Text="ควบคุมอุปกรณ์ระยะไกล" FontSize="23" FontWeight="SemiBold"/>
+   <TextBlock Text="คำสั่งจะทำงานบนอุปกรณ์ที่เลือกและต้องผ่านการจับคู่ก่อน" Foreground="#9AA6B8" Margin="0,6,0,14"/>
+   <WrapPanel>
+    <Button Content="อ่านสถานะระบบ" Tag="INFO" Click="ControlButton_Click"/>
+    <Button Content="ตั้งค่า Wi-Fi" Tag="CTRL|WIFI|toggle" Click="ControlButton_Click"/>
+    <Button Content="ตั้งค่าอินเทอร์เน็ต" Tag="CTRL|NET|toggle" Click="ControlButton_Click"/>
+    <Button Content="เปิด/ปิดไฟฉาย (Android)" Tag="CTRL|FLASH|toggle" Click="ControlButton_Click"/>
+    <Button Content="สลับ Wi-Fi ในกลุ่ม" Tag="CTRL|WIFI|toggle" Click="ControlGroupButton_Click"/>
+    <Button Content="เล่นเสียงในกลุ่ม" Tag="CTRL|PLAY|notification|5" Click="ControlGroupButton_Click"/>
+    <Button Content="ตั้งเสียงกลุ่ม 50%" Tag="CTRL|VOLUME|music|50" Click="ControlGroupButton_Click"/>
+   </WrapPanel>
+   <TextBlock Text="ระดับเสียง" FontWeight="SemiBold" Margin="0,12,0,4"/>
+   <DockPanel><Button DockPanel.Dock="Right" Content="ตั้งระดับเสียง" Click="SetVolume_Click"/><Slider x:Name="RemoteVolumeSlider" Minimum="0" Maximum="100" Value="50" TickFrequency="10" IsSnapToTickEnabled="True" VerticalAlignment="Center" Margin="0,0,12,0"/></DockPanel>
+   <TextBlock Text="ความสว่างหน้าจอ (Android ที่อนุญาตแก้ไขการตั้งค่าระบบ)" FontWeight="SemiBold" Margin="0,12,0,4"/>
+   <DockPanel><Button DockPanel.Dock="Right" Content="ตั้งความสว่าง" Click="SetBrightness_Click"/><Slider x:Name="RemoteBrightnessSlider" Minimum="1" Maximum="100" Value="60" TickFrequency="5" IsSnapToTickEnabled="True" VerticalAlignment="Center" Margin="0,0,12,0"/></DockPanel>
+   <WrapPanel Margin="0,12,0,0">
+    <Button Content="ล็อกเครื่อง (Windows)" Tag="CTRL|LOCK" Click="ControlButton_Click"/>
+    <Button Content="พักเครื่อง (Windows)" Tag="CTRL|SLEEP" Click="ControlButton_Click"/>
+    <Button Content="เปิดหน้าตั้งค่า Wi-Fi" Tag="CTRL|OPEN|wifi" Click="ControlButton_Click"/>
+    <Button Content="เปิดหน้าตั้งค่าเสียง" Tag="CTRL|OPEN|sound" Click="ControlButton_Click"/>
+    <Button Content="เล่นเสียงแจ้งเตือน" Tag="CTRL|PLAY|notification|10" Click="ControlButton_Click"/>
+    <Button Content="หยุดเสียง" Tag="CTRL|STOP" Click="ControlButton_Click"/>
+   </WrapPanel>
+   <TextBlock x:Name="ControlStatusText" Text="ยังไม่มีคำสั่งควบคุม" Foreground="#AFC0FF" TextWrapping="Wrap" Margin="0,14,0,8"/>
+   <Border Background="#1A202B" CornerRadius="10" Padding="12"><TextBlock x:Name="ControlInfoText" Text="กดอ่านสถานะระบบเพื่อดูแบตเตอรี่ เครือข่าย พื้นที่จัดเก็บ ระบบปฏิบัติการ และสถานะบริการที่อุปกรณ์เปิดเผย" Foreground="#C4CDDA" TextWrapping="Wrap"/></Border>
+  </StackPanel></ScrollViewer>
+ </TabItem>
  <TabItem Header="แชร์หน้าจอ">
   <Grid Margin="18">
    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
@@ -57,7 +86,7 @@
   </Grid>
  </TabItem>
  <TabItem Header="ความปลอดภัย">
-  <StackPanel Margin="18"><TextBlock Text="การจับคู่และความเป็นส่วนตัว" FontSize="23" FontWeight="SemiBold"/><Button Content="เลือกรูปโปรไฟล์อุปกรณ์ที่เลือก" HorizontalAlignment="Left" Margin="0,12,0,6" Click="SetProfileImage_Click"/><TextBlock Text="รูปอุปกรณ์จะถูกจัดเก็บไว้ในคอมพิวเตอร์นี้" Foreground="#9AA6B8" Margin="0,0,0,12"/><Button Content="ตรวจสอบสถานะอุปกรณ์ทั้งหมด" HorizontalAlignment="Left" Click="RefreshAllDevices_Click"/><TextBlock x:Name="GroupStatusText" Text="ยังไม่ได้ตรวจสอบสถานะกลุ่ม" Foreground="#B9C4D5" TextWrapping="Wrap" Margin="0,12,0,0"/><TextBlock Text="ระบบค้นหาจะส่งเพียงชื่อและรหัสอุปกรณ์เท่านั้น ไม่ส่ง PIN ผ่านแพ็กเก็ตค้นหา ทุกการเชื่อมต่อ TCP ต้องยืนยันตัวตนก่อนใช้งาน" Foreground="#B9C4D5" TextWrapping="Wrap" Margin="0,8,0,14"/><TextBlock Text="ข้อมูล TCP หลังจับคู่เข้ารหัสและตรวจสอบความถูกต้องด้วย AES-256-GCM ส่วนการค้นหาเปิดเผยชื่อ/รหัสอุปกรณ์ใน LAN และ PIN 6 หลักยังมีความเสี่ยงต่อการเดาแบบออฟไลน์ ใช้เฉพาะ Wi-Fi ส่วนตัวที่เชื่อถือได้" Foreground="#E5B46A" TextWrapping="Wrap"/><TextBlock Text="สามารถเพิ่มเมนู Pegasus ใน Windows Explorer ด้วยสคริปต์ PowerShell ที่ให้มา" Foreground="#B9C4D5" TextWrapping="Wrap" Margin="0,14,0,0"/></StackPanel>
+  <StackPanel Margin="18"><TextBlock Text="การจับคู่และความเป็นส่วนตัว" FontSize="23" FontWeight="SemiBold"/><TextBlock Text="ชื่อที่แสดงในเครื่องนี้" Foreground="#9AA6B8" Margin="0,8,0,4"/><DockPanel><Button DockPanel.Dock="Right" Content="บันทึกชื่อ" Click="SaveProfileName_Click"/><TextBox x:Name="DeviceAliasBox" ToolTip="ชื่อเรียกเฉพาะในคอมพิวเตอร์เครื่องนี้"/></DockPanel><Button Content="เลือกรูปโปรไฟล์อุปกรณ์ที่เลือก" HorizontalAlignment="Left" Margin="0,12,0,6" Click="SetProfileImage_Click"/><TextBlock Text="ชื่อเรียกและรูปโปรไฟล์จะถูกจัดเก็บไว้ในคอมพิวเตอร์นี้" Foreground="#9AA6B8" Margin="0,0,0,12"/><TextBlock Text="เลือกอุปกรณ์สำหรับคำสั่งแบบกลุ่ม (Ctrl/Shift เลือกหลายเครื่อง; ไม่เลือก = ทุกเครื่อง)" Foreground="#9AA6B8" Margin="0,12,0,4"/><ListBox x:Name="GroupDevicesBox" Height="110" SelectionMode="Extended" DisplayMemberPath="DisplayName"/><Button Content="ตรวจสอบสถานะอุปกรณ์ทั้งหมด" HorizontalAlignment="Left" Click="RefreshAllDevices_Click"/><TextBlock x:Name="GroupStatusText" Text="ยังไม่ได้ตรวจสอบสถานะกลุ่ม" Foreground="#B9C4D5" TextWrapping="Wrap" Margin="0,12,0,0"/><TextBlock Text="ระบบค้นหาจะส่งเพียงชื่อและรหัสอุปกรณ์เท่านั้น ไม่ส่ง PIN ผ่านแพ็กเก็ตค้นหา ทุกการเชื่อมต่อ TCP ต้องยืนยันตัวตนก่อนใช้งาน" Foreground="#B9C4D5" TextWrapping="Wrap" Margin="0,8,0,14"/><TextBlock Text="ข้อมูล TCP หลังจับคู่เข้ารหัสและตรวจสอบความถูกต้องด้วย AES-256-GCM ส่วนการค้นหาเปิดเผยชื่อ/รหัสอุปกรณ์ใน LAN และ PIN 6 หลักยังมีความเสี่ยงต่อการเดาแบบออฟไลน์ ใช้เฉพาะ Wi-Fi ส่วนตัวที่เชื่อถือได้" Foreground="#E5B46A" TextWrapping="Wrap"/><TextBlock Text="สามารถเพิ่มเมนู Pegasus ใน Windows Explorer ด้วยสคริปต์ PowerShell ที่ให้มา" Foreground="#B9C4D5" TextWrapping="Wrap" Margin="0,14,0,0"/></StackPanel>
  </TabItem>
 </TabControl>
 <TextBlock Grid.Row="3" Text="OMNILINK • เครือข่ายภายใน • TCP 43821 / UDP 43822" Foreground="#687589" FontSize="10" Margin="2,14,0,0"/>
