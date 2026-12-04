@@ -20,8 +20,8 @@
   <Button Grid.Column="4" Content="เชื่อมต่อ" Click="Connect_Click" Margin="0,6,0,6"/>
  </Grid>
 </Border>
-<TabControl Grid.Row="2" Background="#10131A" BorderThickness="0">
- <TabItem Header="ภาพรวม">
+<TabControl Grid.Row="2" SelectedIndex="4" Background="#10131A" BorderThickness="0">
+ <TabItem Header="ภาพรวม" Visibility="Collapsed">
   <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="8,18">
    <TextBlock Text="พื้นที่จัดการอุปกรณ์" FontSize="24" FontWeight="SemiBold"/>
    <StackPanel Orientation="Horizontal" Margin="0,8,0,14"><Border Width="76" Height="76" CornerRadius="38" Background="#303B4D" ClipToBounds="True"><Image x:Name="DeviceAvatar" Stretch="UniformToFill"/></Border><StackPanel VerticalAlignment="Center" Margin="14,0,0,0"><TextBlock x:Name="SelectedDeviceName" Text="ยังไม่ได้เลือกอุปกรณ์" FontSize="18" FontWeight="SemiBold"/><TextBlock Text="โปรไฟล์อุปกรณ์ที่บันทึกไว้" Foreground="#97A3B6" FontSize="12"/></StackPanel></StackPanel>
@@ -38,7 +38,7 @@
    <Border Background="#1A202B" CornerRadius="12" Padding="20" Margin="0,16,0,0"><StackPanel><TextBlock Text="กิจกรรมล่าสุด" FontSize="17" FontWeight="SemiBold"/><TextBlock x:Name="ActivityText" Text="ค้นหาอุปกรณ์เพื่อเริ่มต้น" Foreground="#A6B0C1" Margin="0,8,0,0" TextWrapping="Wrap"/></StackPanel></Border>
   </StackPanel></ScrollViewer>
  </TabItem>
- <TabItem Header="รับส่งไฟล์">
+ <TabItem Header="รับส่งไฟล์" Visibility="Collapsed">
   <Grid Margin="18">
    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
    <StackPanel><TextBlock Text="รับส่งไฟล์สองทาง" FontSize="23" FontWeight="SemiBold"/><TextBlock Text="ส่งไฟล์ไปยังอุปกรณ์ หรือเรียกดูไฟล์ในโฟลเดอร์ Pegasus" Foreground="#9AA6B8" Margin="0,6,0,12"/><WrapPanel><Button Content="เลือกไฟล์เพื่อส่ง" Click="SendFile_Click"/><Button Content="ส่งไฟล์ไปยังอุปกรณ์ที่บันทึกทั้งหมด" Click="SendFileToAll_Click"/><Button Content="รีเฟรชรายการไฟล์" Click="RefreshFiles_Click"/><Button Content="ดาวน์โหลดไฟล์ที่เลือก" Click="DownloadFile_Click"/></WrapPanel></StackPanel>
@@ -46,10 +46,10 @@
    <TextBlock x:Name="FileStatus" Grid.Row="2" Text="ยังไม่มีการรับส่งไฟล์" Foreground="#A6B0C1" TextWrapping="Wrap"/>
   </Grid>
  </TabItem>
- <TabItem Header="คลิปบอร์ด">
+ <TabItem Header="คลิปบอร์ด" Visibility="Collapsed">
   <StackPanel Margin="18"><TextBlock Text="แชร์คลิปบอร์ดสองทาง" FontSize="23" FontWeight="SemiBold"/><TextBlock Text="ส่งข้อความไปยัง Android หรือดึงข้อความจากคลิปบอร์ดของอุปกรณ์" Foreground="#9AA6B8" TextWrapping="Wrap" Margin="0,6,0,12"/><TextBox x:Name="ClipboardBox" Height="190" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/><WrapPanel><Button Content="ส่งไปยังอุปกรณ์" Click="SendClipboard_Click"/><Button Content="ส่งไปยังอุปกรณ์ที่บันทึกทั้งหมด" Click="SendClipboardToAll_Click"/><Button Content="รับจากอุปกรณ์" Click="GetClipboard_Click"/></WrapPanel></StackPanel>
  </TabItem>
- <TabItem Header="ควบคุมระบบ">
+ <TabItem Header="ควบคุมระบบ" Visibility="Collapsed">
   <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="18">
    <TextBlock Text="ควบคุมอุปกรณ์ระยะไกล" FontSize="23" FontWeight="SemiBold"/>
    <TextBlock Text="คำสั่งจะทำงานบนอุปกรณ์ที่เลือกและต้องผ่านการจับคู่ก่อน" Foreground="#9AA6B8" Margin="0,6,0,14"/>
@@ -78,41 +78,23 @@
    <Border Background="#1A202B" CornerRadius="10" Padding="12"><TextBlock x:Name="ControlInfoText" Text="กดอ่านสถานะระบบเพื่อดูแบตเตอรี่ เครือข่าย พื้นที่จัดเก็บ ระบบปฏิบัติการ และสถานะบริการที่อุปกรณ์เปิดเผย" Foreground="#C4CDDA" TextWrapping="Wrap"/></Border>
   </StackPanel></ScrollViewer>
  </TabItem>
- <TabItem Header="ควบคุมหน้าจอ Android">
-  <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="18">
-   <TextBlock Text="ควบคุมหน้าจอผ่าน AccessibilityService" FontSize="23" FontWeight="SemiBold"/>
-   <TextBlock Text="ต้องเปิดบริการ Pegasus Accessibility บนโทรศัพท์ก่อน พิกัดเป็นพิกเซลของหน้าจอโทรศัพท์" Foreground="#9AA6B8" TextWrapping="Wrap" Margin="0,6,0,14"/>
-   <WrapPanel>
-    <Button Content="อ่านขนาดหน้าจอ" Tag="A11Y|SIZE" Click="ControlButton_Click"/>
-    <Button Content="ย้อนกลับ" Tag="A11Y|KEY|BACK" Click="ControlButton_Click"/>
-    <Button Content="หน้าแรก" Tag="A11Y|KEY|HOME" Click="ControlButton_Click"/>
-    <Button Content="แอปล่าสุด" Tag="A11Y|KEY|RECENTS" Click="ControlButton_Click"/>
-    <Button Content="การแจ้งเตือน" Tag="A11Y|KEY|NOTIFICATIONS" Click="ControlButton_Click"/>
-    <Button Content="Quick Settings" Tag="A11Y|KEY|QUICK_SETTINGS" Click="ControlButton_Click"/>
-   </WrapPanel>
-   <TextBlock Text="แตะหน้าจอ" FontWeight="SemiBold" Margin="0,12,0,4"/>
-   <DockPanel><Button DockPanel.Dock="Right" Content="แตะตำแหน่ง" Click="TapScreen_Click"/><StackPanel Orientation="Horizontal"><TextBlock Text="X" VerticalAlignment="Center"/><TextBox x:Name="TapXBox" Text="500" Width="100"/><TextBlock Text="Y" VerticalAlignment="Center"/><TextBox x:Name="TapYBox" Text="900" Width="100"/></StackPanel></DockPanel>
-   <TextBlock Text="ปัดหน้าจอ" FontWeight="SemiBold" Margin="0,12,0,4"/>
-   <WrapPanel>
-    <TextBlock Text="จาก X/Y" VerticalAlignment="Center"/><TextBox x:Name="SwipeX1Box" Text="500" Width="75"/><TextBox x:Name="SwipeY1Box" Text="1300" Width="75"/>
-    <TextBlock Text="ไป X/Y" VerticalAlignment="Center"/><TextBox x:Name="SwipeX2Box" Text="500" Width="75"/><TextBox x:Name="SwipeY2Box" Text="500" Width="75"/>
-    <Button Content="ปัด" Click="SwipeScreen_Click"/>
-   </WrapPanel>
-   <TextBlock Text="พิมพ์ข้อความในช่องที่โฟกัสอยู่" FontWeight="SemiBold" Margin="0,12,0,4"/>
-   <DockPanel><Button DockPanel.Dock="Right" Content="พิมพ์ข้อความ" Click="TypeScreen_Click"/><TextBox x:Name="RemoteTextBox" ToolTip="ข้อความที่ต้องการพิมพ์" /></DockPanel>
-   <TextBlock Text="เปิดแอปหรือ URL บนโทรศัพท์" FontWeight="SemiBold" Margin="0,12,0,4"/>
-   <DockPanel><Button DockPanel.Dock="Right" Content="เปิดปลายทาง" Click="OpenScreenTarget_Click"/><TextBox x:Name="RemoteTargetBox" ToolTip="เช่น com.android.chrome หรือ https://example.com"/></DockPanel>
-   <TextBlock Text="รองรับ TAP, SWIPE, TEXT, BACK, HOME, RECENTS, NOTIFICATIONS, QUICK_SETTINGS และเปิดแอป/URL โดยไม่อ่านหรือบันทึกเนื้อหาหน้าจอเบื้องหลัง" Foreground="#9AA6B8" TextWrapping="Wrap" Margin="0,12,0,0"/>
-  </StackPanel></ScrollViewer>
- </TabItem>
- <TabItem Header="แชร์หน้าจอ">
+ <TabItem Header="ดูหน้าจอโทรศัพท์">
   <Grid Margin="18">
-   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-   <StackPanel><TextBlock Text="หน้าจออุปกรณ์แบบเรียลไทม์" FontSize="23" FontWeight="SemiBold"/><TextBlock Text="เริ่มแชร์หน้าจอบน Android และอนุญาตคำขอ จากนั้นเชื่อมต่อจากที่นี่" Foreground="#9AA6B8" Margin="0,6,0,12"/><WrapPanel><Button Content="ดูหน้าจออุปกรณ์" Click="StartScreen_Click"/><Button Content="หยุดดูหน้าจอ" Click="StopScreen_Click"/><Button Content="ส่งเสียงคอมพิวเตอร์ไปยังอุปกรณ์" Click="StartPcAudio_Click"/><Button Content="หยุดส่งเสียง" Click="StopPcAudio_Click"/></WrapPanel></StackPanel>
-   <Border Grid.Row="1" Background="#080A0E" CornerRadius="10" Margin="0,12,0,0" Padding="6"><Image x:Name="ScreenImage" Stretch="Uniform" /></Border>
+   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+   <StackPanel>
+    <TextBlock Text="หน้าจอโทรศัพท์แบบเรียลไทม์" FontSize="23" FontWeight="SemiBold"/>
+    <TextBlock Text="เริ่มแชร์จากโทรศัพท์และอนุญาตหน้าต่าง Screen Capture ของ Android ภาพจะแสดงที่นี่" Foreground="#9AA6B8" Margin="0,6,0,8"/>
+    <WrapPanel><Button Content="ดูหน้าจอโทรศัพท์" Click="StartScreen_Click"/><Button Content="หยุดรับภาพ" Click="StopScreen_Click"/></WrapPanel>
+    <TextBlock x:Name="ScreenStatusText" Text="ยังไม่ได้เชื่อมต่อภาพหน้าจอ" Foreground="#AFC0FF" Margin="0,4,0,0"/>
+   </StackPanel>
+   <Border Grid.Row="1" Background="#080A0E" CornerRadius="10" Margin="0,12,0,0" Padding="6"><Image x:Name="ScreenImage" Stretch="Uniform"/></Border>
+   <StackPanel Grid.Row="2" Visibility="Collapsed">
+    <TextBox x:Name="TapXBox"/><TextBox x:Name="TapYBox"/><TextBox x:Name="SwipeX1Box"/><TextBox x:Name="SwipeY1Box"/><TextBox x:Name="SwipeX2Box"/><TextBox x:Name="SwipeY2Box"/><TextBox x:Name="RemoteTextBox"/><TextBox x:Name="RemoteTargetBox"/>
+   </StackPanel>
   </Grid>
  </TabItem>
- <TabItem Header="ความปลอดภัย">
+
+ <TabItem Header="ความปลอดภัย" Visibility="Collapsed">
   <StackPanel Margin="18"><TextBlock Text="การจับคู่และความเป็นส่วนตัว" FontSize="23" FontWeight="SemiBold"/><TextBlock Text="ชื่อที่แสดงในเครื่องนี้" Foreground="#9AA6B8" Margin="0,8,0,4"/><DockPanel><Button DockPanel.Dock="Right" Content="บันทึกชื่อ" Click="SaveProfileName_Click"/><TextBox x:Name="DeviceAliasBox" ToolTip="ชื่อเรียกเฉพาะในคอมพิวเตอร์เครื่องนี้"/></DockPanel><Button Content="เลือกรูปโปรไฟล์อุปกรณ์ที่เลือก" HorizontalAlignment="Left" Margin="0,12,0,6" Click="SetProfileImage_Click"/><TextBlock Text="ชื่อเรียกและรูปโปรไฟล์จะถูกจัดเก็บไว้ในคอมพิวเตอร์นี้" Foreground="#9AA6B8" Margin="0,0,0,12"/><TextBlock Text="เลือกอุปกรณ์สำหรับคำสั่งแบบกลุ่ม (Ctrl/Shift เลือกหลายเครื่อง; ไม่เลือก = ทุกเครื่อง)" Foreground="#9AA6B8" Margin="0,12,0,4"/><ListBox x:Name="GroupDevicesBox" Height="110" SelectionMode="Extended" DisplayMemberPath="DisplayName"/><Button Content="ตรวจสอบสถานะอุปกรณ์ทั้งหมด" HorizontalAlignment="Left" Click="RefreshAllDevices_Click"/><TextBlock x:Name="GroupStatusText" Text="ยังไม่ได้ตรวจสอบสถานะกลุ่ม" Foreground="#B9C4D5" TextWrapping="Wrap" Margin="0,12,0,0"/><TextBlock Text="ระบบค้นหาจะส่งเพียงชื่อและรหัสอุปกรณ์เท่านั้น ไม่ส่ง PIN ผ่านแพ็กเก็ตค้นหา ทุกการเชื่อมต่อ TCP ต้องยืนยันตัวตนก่อนใช้งาน" Foreground="#B9C4D5" TextWrapping="Wrap" Margin="0,8,0,14"/><TextBlock Text="ข้อมูล TCP หลังจับคู่เข้ารหัสและตรวจสอบความถูกต้องด้วย AES-256-GCM ส่วนการค้นหาเปิดเผยชื่อ/รหัสอุปกรณ์ใน LAN และ PIN 6 หลักยังมีความเสี่ยงต่อการเดาแบบออฟไลน์ ใช้เฉพาะ Wi-Fi ส่วนตัวที่เชื่อถือได้" Foreground="#E5B46A" TextWrapping="Wrap"/><TextBlock Text="สามารถเพิ่มเมนู Pegasus ใน Windows Explorer ด้วยสคริปต์ PowerShell ที่ให้มา" Foreground="#B9C4D5" TextWrapping="Wrap" Margin="0,14,0,0"/></StackPanel>
  </TabItem>
 </TabControl>

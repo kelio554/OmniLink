@@ -73,8 +73,7 @@ public partial class MainWindow : Window
             string persistentPin = SecretStore.LoadOrCreatePin(Path.Combine(appDir, "host-pin.dat"));
             string persistentDeviceId = SecretStore.LoadOrCreateDeviceId(Path.Combine(appDir, "host-device-id.dat"));
             _peerHost = new PeerHost(Environment.MachineName, Dispatcher, persistentPin, persistentDeviceId);
-            _peerHost.Start();
-            HostPinText.Text = "รหัสจับคู่คอมพิวเตอร์เครื่องนี้: " + _peerHost.Pin + " (คงเดิมหลังเปิดแอปใหม่)";
+            HostPinText.Text = "โหมดดูหน้าจอโทรศัพท์เท่านั้น • Windows ไม่เปิดบริการรับคำสั่งจากอุปกรณ์อื่น";
         }
         catch (Exception ex)
         {
@@ -921,27 +920,9 @@ public partial class MainWindow : Window
             string response = await ReadLineAsync(connection.Stream);
             if (response != "OK|SCREEN") throw new IOException(response);
             _screenCancellation = new CancellationTokenSource();
-            try
-            {
-                _audioBuffer = new BufferedWaveProvider(new WaveFormat(44100, 16, 2))
-                {
-                    DiscardOnBufferOverflow = true,
-                    BufferDuration = TimeSpan.FromSeconds(3)
-                };
-                _audioOutput = new WaveOutEvent();
-                _audioOutput.Init(_audioBuffer);
-                _audioOutput.Play();
-            }
-            catch (Exception audioError)
-            {
-                _audioOutput?.Dispose();
-                _audioOutput = null;
-                _audioBuffer = null;
-                ActivityText.Text = "เชื่อมต่อหน้าจอแล้ว แต่ไม่สามารถเปิดเสียงบน PC ได้: " + audioError.Message;
-            }
             var token = _screenCancellation.Token;
             _screenTask = Task.Run(() => ScreenLoopAsync(connection.Stream, token), token);
-            ActivityText.Text = "กำลังรับภาพหน้าจอและเสียงที่ Android อนุญาต";
+            ActivityText.Text = "กำลังรับภาพหน้าจอโทรศัพท์";
         }
         catch (Exception ex)
         {
@@ -962,11 +943,6 @@ public partial class MainWindow : Window
                 if (length <= 0 || length > 8 * 1024 * 1024) throw new IOException("Invalid screen/audio packet.");
                 byte[] bytes = new byte[length];
                 await ReadExactlyAsync(stream, bytes, length, token);
-                if (header[0] == (byte)'A')
-                {
-                    _audioBuffer?.AddSamples(bytes, 0, bytes.Length);
-                    continue;
-                }
                 if (header[0] != (byte)'V') continue;
                 var bitmap = new BitmapImage();
                 using (var ms = new MemoryStream(bytes))

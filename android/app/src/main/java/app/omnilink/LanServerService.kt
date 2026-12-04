@@ -19,7 +19,6 @@ class LanServerService : Service() {
         @Volatile var isRunning: Boolean = false
             private set
         @Volatile private var current: LanServerService? = null
-        val isBridgeRunning: Boolean get() = current?.termuxBridge?.running == true
 
         fun updateDeviceName(name: String) {
             current?.server?.deviceName = name
@@ -27,7 +26,6 @@ class LanServerService : Service() {
     }
 
     internal var server: LocalServer? = null
-    private var termuxBridge: TermuxBridgeServer? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -69,27 +67,12 @@ class LanServerService : Service() {
             }
         }
 
-        if (termuxBridge?.running != true) {
-            val token = prefs.getString("termux_bridge_token", null) ?: TermuxBridgeServer.generateToken().also {
-                prefs.edit().putString("termux_bridge_token", it).apply()
-            }
-            val bridge = TermuxBridgeServer(this, pin, token)
-            try {
-                bridge.start()
-                termuxBridge = bridge
-            } catch (_: Exception) {
-                bridge.stop()
-                termuxBridge = null
-            }
-        }
         return START_STICKY
     }
 
     private fun stopLan() {
         try { server?.stop() } catch (_: Exception) { }
         server = null
-        try { termuxBridge?.stop() } catch (_: Exception) { }
-        termuxBridge = null
         isRunning = false
         if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE) else @Suppress("DEPRECATION") stopForeground(true)
     }

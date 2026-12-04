@@ -10,8 +10,8 @@ android {
         applicationId = "app.omnilink"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10
-        versionName = "0.7.0-beta.1"
+        versionCode = 11
+        versionName = "0.8.0-screen-only"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
