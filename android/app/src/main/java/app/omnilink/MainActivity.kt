@@ -599,7 +599,7 @@ private fun OmniLinkApp(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column {
                         Text("Pegasus", style = MaterialTheme.typography.headlineLarge)
-                        Text("อุปกรณ์ทั้งหมดของคุณ ในเครือข่ายเดียวกัน", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                        Text("AI screen control ผ่าน Termux / MCP", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
                     }
                     Switch(checked = dark, onCheckedChange = { dark = it })
                 }

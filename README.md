@@ -1,6 +1,6 @@
 # Pegasus
 
-Pegasus is a local-network device sharing app for Android and Windows. Both platforms can host a peer endpoint and connect to another Pegasus device over the same private Wi-Fi/LAN. There is no cloud relay.
+Pegasus is an Android screen-control bridge built for AI agents. An agent can inspect the phone screen, then tap, swipe, type, navigate, and invoke supported device controls through the Termux CLI or MCP-connected Desktop Commander. A Windows companion can also discover paired devices and exchange files over a private LAN. There is no cloud relay.
 
 ## Current cross-device support
 
