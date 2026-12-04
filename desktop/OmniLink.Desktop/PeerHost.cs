@@ -130,6 +130,20 @@ internal sealed class PeerHost : IDisposable
                         foreach (var file in files.OrderByDescending(x => x.LastWriteTimeUtc))
                             await WriteLineAsync(stream, Encode(file.Name) + "|" + file.Length + "|" + new DateTimeOffset(file.LastWriteTimeUtc).ToUnixTimeMilliseconds(), token);
                         break;
+                    case var _ when command.StartsWith("GETFILE|", StringComparison.Ordinal):
+                        string requestedName = Path.GetFileName(Encoding.UTF8.GetString(DecodeBytes(command[8..])));
+                        string requestedPath = Path.Combine(GetTransferDirectory().FullName, requestedName);
+                        if (!File.Exists(requestedPath))
+                        {
+                            await WriteLineAsync(stream, "ERR|File not found", token);
+                            break;
+                        }
+                        var requestedFile = new FileInfo(requestedPath);
+                        await WriteLineAsync(stream, "OK|FILE|" + requestedFile.Length + "|" + Encode(requestedFile.Name), token);
+                        await using (var inputFile = File.OpenRead(requestedPath))
+                            await inputFile.CopyToAsync(stream, 65536, token);
+                        await stream.FlushAsync(token);
+                        break;
                     case "FILE":
                         string[] meta = (await ReadLineAsync(stream, token)).Split('|', 2);
                         if (meta.Length != 2 || !long.TryParse(meta[1], out long size) || size < 0 || size > 1024L * 1024 * 1024)
