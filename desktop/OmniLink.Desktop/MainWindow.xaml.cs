@@ -457,8 +457,7 @@ public partial class MainWindow : Window
             var parts = response.Split('|');
             if (parts.Length != 3 || parts[1] != "INFO") throw new FormatException("รูปแบบข้อมูล INFO ไม่ถูกต้อง");
             string decoded = Encoding.UTF8.GetString(DecodeBase64UrlBytes(parts[2]));
-            ControlInfoText.Text = string.Join(Environment.NewLine, decoded.Split('
-').Select(line =>
+            ControlInfoText.Text = string.Join(Environment.NewLine, decoded.Split('\n').Select(line =>
             {
                 int split = line.IndexOf('=');
                 return split > 0 ? line[..split] + ": " + line[(split + 1)..] : line;
