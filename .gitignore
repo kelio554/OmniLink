@@ -11,6 +11,13 @@ local.properties
 release/
 dist/
 
+# Runtime output from the Termux bridge
+termux/screen.jpg
+
+# Python
+__pycache__/
+*.py[cod]
+
 # IDE
 .idea/
 .vscode/

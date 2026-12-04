@@ -1,0 +1,193 @@
+#!/usr/bin/env python3
+"""Termux command-line client for the OmniLink Android loopback bridge."""
+
+from __future__ import annotations
+
+import argparse
+import getpass
+import json
+from pathlib import Path
+import sys
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
+
+BASE_URL = "http://127.0.0.1:43823"
+CONFIG_DIR = Path.home() / ".config" / "omnilink"
+TOKEN_FILE = CONFIG_DIR / "token"
+DEFAULT_SCREEN = Path.home() / "OmniLink" / "termux" / "screen.jpg"
+
+
+class BridgeError(RuntimeError):
+    pass
+
+
+def load_token() -> str:
+    try:
+        token = TOKEN_FILE.read_text(encoding="utf-8").strip()
+    except FileNotFoundError as exc:
+        raise BridgeError("ยังไม่ได้ pair: เปิด OmniLink แล้วรัน omnilink pair ก่อน") from exc
+    if not token:
+        raise BridgeError("ไฟล์ token ว่าง ให้รัน omnilink pair ใหม่")
+    return token
+
+
+def request(method: str, path: str, payload: dict | None = None, auth: bool = True) -> tuple[dict | None, bytes]:
+    data = None if payload is None else json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    headers = {"Accept": "application/json"}
+    if data is not None:
+        headers["Content-Type"] = "application/json; charset=utf-8"
+    if auth:
+        headers["Authorization"] = "Bearer " + load_token()
+    req = Request(BASE_URL + path, data=data, headers=headers, method=method)
+    try:
+        with urlopen(req, timeout=15) as response:
+            raw = response.read()
+            content_type = response.headers.get("Content-Type", "")
+            if content_type.startswith("application/json"):
+                return json.loads(raw.decode("utf-8")), raw
+            return None, raw
+    except HTTPError as exc:
+        raw = exc.read()
+        try:
+            detail = json.loads(raw.decode("utf-8"))
+            message = detail.get("message") or detail.get("error") or str(exc)
+        except Exception:
+            message = raw[:200].decode("utf-8", errors="replace") or str(exc)
+        raise BridgeError(f"HTTP {exc.code}: {message}") from exc
+    except URLError as exc:
+        raise BridgeError("เชื่อมต่อ 127.0.0.1:43823 ไม่ได้ — เปิดแอป OmniLink และตรวจสถานะ Bridge ก่อน") from exc
+    except TimeoutError as exc:
+        raise BridgeError("หมดเวลารอ OmniLink Bridge") from exc
+
+
+def pair() -> None:
+    pin = getpass.getpass("PIN 6 หลักจากหน้า OmniLink: ").strip()
+    if len(pin) != 6 or not pin.isdigit():
+        raise BridgeError("PIN ต้องเป็นตัวเลข 6 หลัก")
+    result, _ = request("POST", "/pair", {"pin": pin}, auth=False)
+    if not result or not result.get("ok") or not result.get("token"):
+        raise BridgeError("pair ไม่สำเร็จ")
+    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+    try:
+        CONFIG_DIR.chmod(0o700)
+    except OSError:
+        pass
+    TOKEN_FILE.write_text(result["token"] + "\n", encoding="utf-8")
+    try:
+        TOKEN_FILE.chmod(0o600)
+    except OSError:
+        pass
+    print("Pair สำเร็จ — บันทึก token ไว้ใน ~/.config/omnilink/token แล้ว")
+
+
+def print_json(value: dict | None) -> None:
+    print(json.dumps(value, ensure_ascii=False, indent=2) if value is not None else "OK")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="omnilink",
+        description="ควบคุมโทรศัพท์ Android ผ่าน OmniLink + Termux"
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    sub.add_parser("health", help="ตรวจว่าแอปและ Bridge ตอบสนองหรือไม่")
+    sub.add_parser("pair", help="จับคู่ Termux ด้วย PIN จากแอป")
+    sub.add_parser("status", help="ดูสถานะ Accessibility และ screen capture")
+    sub.add_parser("info", help="ดูข้อมูลอุปกรณ์")
+
+    screen = sub.add_parser("screen", help="บันทึกภาพหน้าจอเป็น JPEG")
+    screen.add_argument("--output", default=str(DEFAULT_SCREEN))
+
+    tap = sub.add_parser("tap", help="แตะหน้าจอที่พิกัด x y")
+    tap.add_argument("x", type=float)
+    tap.add_argument("y", type=float)
+
+    swipe = sub.add_parser("swipe", help="ปัดหน้าจอ")
+    swipe.add_argument("x1", type=float)
+    swipe.add_argument("y1", type=float)
+    swipe.add_argument("x2", type=float)
+    swipe.add_argument("y2", type=float)
+    swipe.add_argument("--duration", type=int, default=350, help="ระยะเวลาปัดเป็นมิลลิวินาที")
+
+    text = sub.add_parser("type", help="ใส่ข้อความในช่องที่กำลังโฟกัส")
+    text.add_argument("text", nargs="+")
+    key = sub.add_parser("key", help="BACK, HOME, RECENTS, NOTIFICATIONS, QUICK_SETTINGS")
+    key.add_argument("name")
+
+    open_cmd = sub.add_parser("open", help="เปิดชื่อแพ็กเกจ Android หรือ URL")
+    open_cmd.add_argument("target")
+    open_cmd.add_argument("--browser", default=None, help="กำหนดแพ็กเกจเบราว์เซอร์ เช่น com.android.chrome")
+
+    control = sub.add_parser("control", help="คำสั่งอุปกรณ์ เช่น FLASH on หรือ VOLUME media 50")
+    control.add_argument("parts", nargs="+")
+
+    sub.add_parser("unpair", help="ลบ token ของ Termux")
+    return parser
+
+
+def main() -> int:
+    parser = build_parser()
+    args = parser.parse_args()
+    try:
+        if args.command == "pair":
+            pair()
+            return 0
+        if args.command == "unpair":
+            TOKEN_FILE.unlink(missing_ok=True)
+            print("ลบ token ใน Termux แล้ว")
+            return 0
+        if args.command == "health":
+            result, _ = request("GET", "/health", auth=False)
+            print_json(result)
+            return 0
+        if args.command == "status":
+            result, _ = request("GET", "/v1/status")
+            print_json(result)
+            return 0
+        if args.command == "info":
+            result, _ = request("GET", "/v1/info")
+            print_json(result)
+            return 0
+        if args.command == "screen":
+            _, image = request("GET", "/v1/screen")
+            destination = Path(args.output).expanduser()
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_bytes(image)
+            print(f"IMAGE_PATH={destination.resolve()}")
+            print(f"IMAGE_BYTES={len(image)}")
+            return 0
+        if args.command == "tap":
+            result, _ = request("POST", "/v1/tap", {"x": args.x, "y": args.y})
+        elif args.command == "swipe":
+            result, _ = request("POST", "/v1/swipe", {
+                "x1": args.x1, "y1": args.y1, "x2": args.x2, "y2": args.y2,
+                "durationMs": args.duration
+            })
+        elif args.command == "type":
+            result, _ = request("POST", "/v1/type", {"text": " ".join(args.text)})
+        elif args.command == "key":
+            result, _ = request("POST", "/v1/key", {"key": args.name.upper()})
+        elif args.command == "open":
+            if args.target.lower().startswith(("http://", "https://")):
+                payload = {"url": args.target, "browserPackage": args.browser}
+            else:
+                payload = {"package": args.target}
+            result, _ = request("POST", "/v1/open", payload)
+        elif args.command == "control":
+            result, _ = request("POST", "/v1/control", {"command": "|".join(args.parts)})
+        else:
+            parser.error("คำสั่งไม่รองรับ")
+            return 2
+        print_json(result)
+        return 0
+    except BridgeError as exc:
+        print(f"omnilink: {exc}", file=sys.stderr)
+        return 1
+    except (OSError, ValueError) as exc:
+        print(f"omnilink: {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

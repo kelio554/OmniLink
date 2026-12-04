@@ -29,6 +29,14 @@ Every destination must have OmniLink running and its local peer service enabled.
 - Screen sharing through Android MediaProjection with optional playback audio capture. Capture is opt-in and requires Android permission prompts.
 
 
+## Termux / ChatGPT phone control
+
+The Android build includes a loopback-only Termux bridge on `127.0.0.1:43823`. It lets a Termux CLI request screenshots and send taps, swipes, focused-field text, navigation keys, app launches, and supported device controls. See [termux/README.md](termux/README.md) for setup and commands.
+
+The first setup requires the phone owner to enable OmniLink Accessibility in Android Settings and approve a MediaProjection screen-capture session. Pair Termux once with the six-digit PIN shown in OmniLink; subsequent calls use a random 256-bit local token. The HTTP API is bound only to loopback and is not available over the Wi-Fi LAN.
+
+When Desktop Commander is connected to the same Termux environment, it can execute the `omnilink` command, read the saved screen image, and send the next action through Termux. Android permission prompts, secure screens, and apps that block accessibility actions still require or enforce the normal Android restrictions.
+
 ## Windows
 
 - Thai-first WPF dashboard; starts a TCP peer listener and UDP discovery responder when the app opens.
