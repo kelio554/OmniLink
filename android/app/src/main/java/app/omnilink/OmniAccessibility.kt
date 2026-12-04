@@ -31,21 +31,21 @@ class OmniAccessibility : AccessibilityService() {
         private var active: OmniAccessibility? = null
 
         fun tap(x: Float, y: Float): Boolean =
-            active?.dispatchTap(x, y) ?: throw IllegalStateException("ต้องเปิด Accessibility ของ OmniLink ก่อน")
+            active?.dispatchTap(x, y) ?: throw IllegalStateException("ต้องเปิด Accessibility ของ Pegasus ก่อน")
 
         fun swipe(x1: Float, y1: Float, x2: Float, y2: Float, durationMs: Long): Boolean =
             active?.dispatchSwipe(x1, y1, x2, y2, durationMs)
-                ?: throw IllegalStateException("ต้องเปิด Accessibility ของ OmniLink ก่อน")
+                ?: throw IllegalStateException("ต้องเปิด Accessibility ของ Pegasus ก่อน")
 
         fun typeText(text: String): Boolean =
-            active?.setFocusedText(text) ?: throw IllegalStateException("ต้องเปิด Accessibility ของ OmniLink ก่อน")
+            active?.setFocusedText(text) ?: throw IllegalStateException("ต้องเปิด Accessibility ของ Pegasus ก่อน")
 
         fun key(name: String): Boolean =
-            active?.performKey(name) ?: throw IllegalStateException("ต้องเปิด Accessibility ของ OmniLink ก่อน")
+            active?.performKey(name) ?: throw IllegalStateException("ต้องเปิด Accessibility ของ Pegasus ก่อน")
 
         fun openTarget(target: String, browserPackage: String? = null): Boolean =
             active?.launchTarget(target, browserPackage)
-                ?: throw IllegalStateException("ต้องเปิด Accessibility ของ OmniLink ก่อน")
+                ?: throw IllegalStateException("ต้องเปิด Accessibility ของ Pegasus ก่อน")
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())

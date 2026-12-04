@@ -14,8 +14,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Validate Termux companion CLI
         run: |
-          python3 -m py_compile termux/omnilink
-          python3 termux/omnilink --help >/dev/null
+          python3 -m py_compile termux/pegasus
+          python3 termux/pegasus --help >/dev/null
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -32,5 +32,5 @@ jobs:
         run: dotnet run --project tests/OmniLink.ProtocolTests.csproj -c Release
       - uses: actions/upload-artifact@v4
         with:
-          name: OmniLink-Android-debug
+          name: Pegasus-Android-debug
           path: android/app/build/outputs/apk/debug/*.apk

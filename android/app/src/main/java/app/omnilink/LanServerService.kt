@@ -96,8 +96,8 @@ class LanServerService : Service() {
 
     private fun createChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
-            val channel = NotificationChannel(CHANNEL_ID, "OmniLink local connection", NotificationManager.IMPORTANCE_LOW)
-            channel.description = "Keeps your phone available to connected OmniLink devices on your local network."
+            val channel = NotificationChannel(CHANNEL_ID, "Pegasus local connection", NotificationManager.IMPORTANCE_LOW)
+            channel.description = "Keeps your phone available to connected Pegasus devices on your local network."
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
     }
@@ -106,7 +106,7 @@ class LanServerService : Service() {
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL_ID) else Notification.Builder(this)
         val stopIntent = Intent(this, LanServerService::class.java).setAction(ACTION_STOP)
         val stopPending = PendingIntent.getService(this, 43821, stopIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        return builder.setContentTitle("OmniLink is available")
+        return builder.setContentTitle("Pegasus is available")
             .setContentText("Local device connection is active on your Wi-Fi network.")
             .setSmallIcon(android.R.drawable.ic_menu_info_details)
             .addAction(android.R.drawable.ic_media_pause, "Stop", stopPending)

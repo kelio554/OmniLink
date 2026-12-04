@@ -26,5 +26,5 @@ jobs:
           Copy-Item "README.md" $publish
       - uses: actions/upload-artifact@v4
         with:
-          name: OmniLink-Windows-x64
+          name: Pegasus-Windows-x64
           path: desktop/OmniLink.Desktop/bin/Release/net8.0-windows/win-x64/publish/

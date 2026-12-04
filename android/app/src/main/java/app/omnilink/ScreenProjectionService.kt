@@ -68,7 +68,7 @@ class ScreenProjectionService : Service() {
         try {
             val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             projection = manager.getMediaProjection(resultCode, data)
-            worker = HandlerThread("OmniLink-Screen").apply { start() }
+            worker = HandlerThread("Pegasus-Screen").apply { start() }
             val handler = Handler(worker!!.looper)
             val metrics = DisplayMetrics()
             @Suppress("DEPRECATION")
@@ -83,7 +83,7 @@ class ScreenProjectionService : Service() {
                 }
             }, handler)
             virtualDisplay = projection?.createVirtualDisplay(
-                "OmniLink Screen", width, height, metrics.densityDpi,
+                "Pegasus Screen", width, height, metrics.densityDpi,
                 DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, reader?.surface, null, handler
             )
             reader?.setOnImageAvailableListener({ source ->
@@ -156,7 +156,7 @@ class ScreenProjectionService : Service() {
                         try { Thread.sleep(10) } catch (_: InterruptedException) { break }
                     }
                 }
-            }, "OmniLink-Audio").apply { start() }
+            }, "Pegasus-Audio").apply { start() }
         } catch (_: Exception) {
             try { audioRecord?.release() } catch (_: Exception) { }
             audioRecord = null
@@ -165,7 +165,7 @@ class ScreenProjectionService : Service() {
 
     private fun createChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
-            val channel = NotificationChannel("omnilink_screen", "OmniLink screen sharing", NotificationManager.IMPORTANCE_LOW)
+            val channel = NotificationChannel("omnilink_screen", "Pegasus screen sharing", NotificationManager.IMPORTANCE_LOW)
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
     }
@@ -174,7 +174,7 @@ class ScreenProjectionService : Service() {
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, "omnilink_screen") else Notification.Builder(this)
         val stopIntent = Intent(this, ScreenProjectionService::class.java).setAction(ACTION_STOP)
         val stopPending = PendingIntent.getService(this, 43824, stopIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        return builder.setContentTitle("OmniLink screen sharing")
+        return builder.setContentTitle("Pegasus screen sharing")
             .setContentText("Your screen/audio is being shared on the local network.")
             .setSmallIcon(android.R.drawable.ic_menu_view)
             .addAction(android.R.drawable.ic_media_pause, "Stop sharing", stopPending)

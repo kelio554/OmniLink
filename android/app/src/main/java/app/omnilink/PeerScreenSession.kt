@@ -13,7 +13,7 @@ internal class PeerScreenSession(
     private val onStatus: (String) -> Unit
 ) {
     private val running = AtomicBoolean(true)
-    private val worker = thread(name = "OmniLink-PeerScreen") {
+    private val worker = thread(name = "Pegasus-PeerScreen") {
         var audio: AudioTrack? = null
         try {
             val channelMask = AudioFormat.CHANNEL_OUT_STEREO

@@ -99,7 +99,7 @@ class MainActivity : ComponentActivity() {
 
     private fun copyText(value: String) {
         val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-        clipboard.setPrimaryClip(ClipData.newPlainText("OmniLink", value))
+        clipboard.setPrimaryClip(ClipData.newPlainText("Pegasus", value))
     }
 
     private fun saveName(value: String) {
@@ -151,15 +151,15 @@ internal class LocalServer(
     fun start() {
         socketServer = ServerSocket(43821)
         running = true
-        thread(name = "OmniLink-LAN") {
+        thread(name = "Pegasus-LAN") {
             try {
                 while (running) {
                     val client = socketServer?.accept() ?: break
-                    thread(name = "OmniLink-client") { handle(client) }
+                    thread(name = "Pegasus-client") { handle(client) }
                 }
             } catch (_: Exception) { running = false }
         }
-        thread(name = "OmniLink-discovery") {
+        thread(name = "Pegasus-discovery") {
             try {
                 discoverySocket = DatagramSocket(43822)
                 val buffer = ByteArray(256)
@@ -225,7 +225,7 @@ internal class LocalServer(
     }
 
     private fun transferDirectory(): File =
-        File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir, "OmniLink").apply { mkdirs() }
+        File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir, "Pegasus").apply { mkdirs() }
 
     private fun listTransferFiles(): List<File> =
         transferDirectory().listFiles()?.filter { it.isFile }?.sortedByDescending { it.lastModified() } ?: emptyList()
@@ -295,7 +295,7 @@ internal class LocalServer(
                         if (length !in 0..1000000) { reply("ERR|Invalid text size"); return }
                         val text = readExact(input, length).toString(Charsets.UTF_8)
                         (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
-                            .setPrimaryClip(ClipData.newPlainText("OmniLink", text))
+                            .setPrimaryClip(ClipData.newPlainText("Pegasus", text))
                         reply("OK|CLIP")
                     }
                     command == "GETCLIP" -> {
@@ -538,7 +538,7 @@ private fun OmniLinkApp(
             peerBusy = true
             peerNotice = "กำลังค้นหาและเชื่อมต่ออุปกรณ์ที่จับคู่ไว้โดยอัตโนมัติ…"
             val knownPeers = savedPeers.toList()
-            thread(name = "OmniLink-AutoDiscovery") {
+            thread(name = "Pegasus-AutoDiscovery") {
                 val found = try { PeerDiscovery.scan(context).filterNot { it.deviceId == deviceId } } catch (_: Exception) { emptyList() }
                 val refreshed = knownPeers.map { known ->
                     val discovered = found.firstOrNull { (known.deviceId.isNotBlank() && it.deviceId == known.deviceId) || it.ip == known.ip }
@@ -598,7 +598,7 @@ private fun OmniLinkApp(
             Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 18.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column {
-                        Text("OmniLink", style = MaterialTheme.typography.headlineLarge)
+                        Text("Pegasus", style = MaterialTheme.typography.headlineLarge)
                         Text("อุปกรณ์ทั้งหมดของคุณ ในเครือข่ายเดียวกัน", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
                     }
                     Switch(checked = dark, onCheckedChange = { dark = it })
@@ -735,7 +735,7 @@ private fun OmniLinkApp(
                                             peerBusy = true
                                             thread {
                                                 val result = try {
-                                                    val directory = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir, "OmniLink").apply { mkdirs() }
+                                                    val directory = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir, "Pegasus").apply { mkdirs() }
                                                     val safeName = File(remoteFile.name).name.replace(Regex("[^A-Za-z0-9._ -]"), "_").take(120).ifBlank { "downloaded_file" }
                                                     val destination = File(directory, safeName)
                                                     destination.outputStream().buffered().use { PeerClient.downloadFile(target.ip, target.pin, remoteFile.name, it) }
@@ -783,7 +783,7 @@ private fun OmniLinkApp(
                             MetricCard("พอร์ต", "43821", Modifier.weight(1f))
                         }
                         Spacer(Modifier.height(10.dp))
-                        MetricCard("โฟลเดอร์รับไฟล์", "พื้นที่จัดเก็บของ OmniLink", Modifier.fillMaxWidth())
+                        MetricCard("โฟลเดอร์รับไฟล์", "พื้นที่จัดเก็บของ Pegasus", Modifier.fillMaxWidth())
                     }
                     1 -> {
                         Text("แชร์คลิปบอร์ด", style = MaterialTheme.typography.titleLarge)
@@ -856,7 +856,7 @@ private fun OmniLinkApp(
                                     modifier = Modifier.fillMaxWidth()
                                 ) { Text("ไปที่หน้าการแชร์หน้าจอ") }
                                 Text(
-                                    "เปิดบริการ OmniLink ในหน้าการช่วยเหลือพิเศษ และอนุญาตการแชร์หน้าจอ จากนั้นกลับไป Termux แล้วใช้คำสั่ง: omnilink pair",
+                                    "เปิดบริการ Pegasus ในหน้าการช่วยเหลือพิเศษ และอนุญาตการแชร์หน้าจอ จากนั้นกลับไป Termux แล้วใช้คำสั่ง: pegasus pair",
                                     style = MaterialTheme.typography.bodySmall,
                                     modifier = Modifier.padding(top = 6.dp)
                                 )

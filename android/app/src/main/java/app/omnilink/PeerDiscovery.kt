@@ -14,7 +14,7 @@ object PeerDiscovery {
     fun scan(context: Context, timeoutMs: Long = 2500): List<DiscoveredPeer> {
         val found = linkedMapOf<String, DiscoveredPeer>()
         val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
-        val multicastLock = wifi.createMulticastLock("OmniLinkDiscovery").apply { setReferenceCounted(false); acquire() }
+        val multicastLock = wifi.createMulticastLock("PegasusDiscovery").apply { setReferenceCounted(false); acquire() }
         try { DatagramSocket().use { socket ->
             socket.broadcast = true
             socket.soTimeout = 250
@@ -30,7 +30,7 @@ object PeerDiscovery {
                     if (parts.size != 5 || parts[0] != "OMNILINK" || parts[1] != "1") continue
                     val name = try {
                         String(Base64.decode(parts[4], Base64.URL_SAFE or Base64.NO_WRAP), Charsets.UTF_8)
-                    } catch (_: Exception) { "OmniLink device" }
+                    } catch (_: Exception) { "Pegasus device" }
                     val peer = DiscoveredPeer(name, packet.address.hostAddress ?: continue, parts[3])
                     found[peer.deviceId] = peer
                 } catch (_: java.net.SocketTimeoutException) { }

@@ -1,6 +1,6 @@
-# OmniLink
+# Pegasus
 
-OmniLink is a local-network device sharing app for Android and Windows. Both platforms can host a peer endpoint and connect to another OmniLink device over the same private Wi-Fi/LAN. There is no cloud relay.
+Pegasus is a local-network device sharing app for Android and Windows. Both platforms can host a peer endpoint and connect to another Pegasus device over the same private Wi-Fi/LAN. There is no cloud relay.
 
 ## Current cross-device support
 
@@ -11,19 +11,19 @@ OmniLink is a local-network device sharing app for Android and Windows. Both pla
 | Windows → Android | Discovery, status, clipboard, file send/download, Android screen receive, PC audio stream to phone |
 | Windows → Windows | Auto-discovery, saved secure PIN, status, clipboard, file send/download, screen and audio streaming |
 
-Every destination must have OmniLink running and its local peer service enabled. Android starts its peer service when the app opens. Windows starts its peer listener when the app opens. Both apps search automatically at startup; a manual search also rechecks saved peers and automatically reconnects to trusted devices. Devices should be on the same private LAN and client isolation must be disabled on the Wi-Fi access point.
+Every destination must have Pegasus running and its local peer service enabled. Android starts its peer service when the app opens. Windows starts its peer listener when the app opens. Both apps search automatically at startup; a manual search also rechecks saved peers and automatically reconnects to trusted devices. Devices should be on the same private LAN and client isolation must be disabled on the Wi-Fi access point.
 
 ## Android
 
 - Thai-first dashboard, device name, stable device ID and six-digit pairing PIN.
 - TCP peer endpoint on port 43821 and UDP discovery responder on port 43822, running as a foreground service.
-- Search for other OmniLink devices on the local network; automatically reconnect to every previously paired device, refreshing its IP by stable device ID when available.
+- Search for other Pegasus devices on the local network; automatically reconnect to every previously paired device, refreshing its IP by stable device ID when available.
 - Automatic discovery/reconnection runs on app launch and every 30 seconds while the app remains open.
 - Automatically starts its incoming service and searches for peers on app launch; manually searching also reconnects to saved peers.
 - Add multiple peers for clipboard broadcast; saved peer entries persist across app restarts and are encrypted with Android Keystore.
 - Send files to one or multiple saved peers using streamed transfer (up to 1 GB; avoids loading the entire file into memory).
 - Receive and play remote Android/Windows screen and optional audio streams from paired peers.
-- Receive files from connected Windows clients into the app-specific Downloads/OmniLink folder.
+- Receive files from connected Windows clients into the app-specific Downloads/Pegasus folder.
 - Battery, charging state, Android version and storage status endpoint.
 - Clipboard send/request, subject to Android clipboard access restrictions.
 - Screen sharing through Android MediaProjection with optional playback audio capture. Capture is opt-in and requires Android permission prompts.
@@ -33,9 +33,9 @@ Every destination must have OmniLink running and its local peer service enabled.
 
 The Android build includes a loopback-only Termux bridge on `127.0.0.1:43823`. It lets a Termux CLI request screenshots and send taps, swipes, focused-field text, navigation keys, app launches, and supported device controls. See [termux/README.md](termux/README.md) for setup and commands.
 
-The first setup requires the phone owner to enable OmniLink Accessibility in Android Settings and approve a MediaProjection screen-capture session. Pair Termux once with the six-digit PIN shown in OmniLink; subsequent calls use a random 256-bit local token. The HTTP API is bound only to loopback and is not available over the Wi-Fi LAN.
+The first setup requires the phone owner to enable Pegasus Accessibility in Android Settings and approve a MediaProjection screen-capture session. Pair Termux once with the six-digit PIN shown in Pegasus; subsequent calls use a random 256-bit local token. The HTTP API is bound only to loopback and is not available over the Wi-Fi LAN.
 
-When Desktop Commander is connected to the same Termux environment, it can execute the `omnilink` command, read the saved screen image, and send the next action through Termux. Android permission prompts, secure screens, and apps that block accessibility actions still require or enforce the normal Android restrictions.
+When Desktop Commander is connected to the same Termux environment, it can execute the `pegasus` command, read the saved screen image, and send the next action through Termux. Android permission prompts, secure screens, and apps that block accessibility actions still require or enforce the normal Android restrictions.
 
 ## Windows
 
@@ -55,16 +55,16 @@ Windows desktop screen and playback-audio streaming are supported to Android and
 
 ## Setup
 
-1. Install OmniLink on each Android phone and open the app.
+1. Install Pegasus on each Android phone and open the app.
 2. Android starts its incoming peer service automatically. You can stop it from the main dashboard.
-3. Open OmniLink.exe on Windows. Its peer listener and automatic discovery start automatically and show the PC's persistent PIN.
+3. Open Pegasus.exe on Windows. Its peer listener and automatic discovery start automatically and show the PC's persistent PIN.
 4. Keep all devices on the same private Wi-Fi/LAN.
 5. Both platforms search automatically. Search manually to refresh the list. For a new device, select it and enter its PIN once; paired devices reconnect automatically on later launches.
 6. Use the file/clipboard controls to transfer data.
 
 For Android screen sharing, start sharing on the phone and approve Android's MediaProjection prompt. On Windows, open the screen tab and choose View phone screen. To send PC audio to Android, use the Windows audio streaming control.
 
-Files received by Android are stored in the app-specific Downloads/OmniLink folder. Files received by Windows are stored in Documents/OmniLink.
+Files received by Android are stored in the app-specific Downloads/Pegasus folder. Files received by Windows are stored in Documents/Pegasus.
 
 ## Security and platform boundaries
 
@@ -74,7 +74,7 @@ Files received by Android are stored in the app-specific Downloads/OmniLink fold
 - Discovery metadata (device name and ID) is broadcast on the local network. Do not forward TCP 43821 or UDP 43822 to the internet. A six-digit first-pair PIN is not a high-entropy credential; do not reuse it elsewhere.
 - All devices must be updated to this encrypted-transport release; older releases use a different protocol and cannot connect to this release.
 - Android automatically searches on app launch and retries discovery/reconnection every 30 seconds while the app is open. Windows does the same while its app is open.
-- Android clipboard reads can be denied when OmniLink is not foregrounded; clipboard access is user initiated, not silently monitored.
+- Android clipboard reads can be denied when Pegasus is not foregrounded; clipboard access is user initiated, not silently monitored.
 - Screen capture and Android playback-audio capture require explicit user permission; some apps can opt out of playback capture.
 - Bluetooth LE bootstrap/automatic pairing and remote toggles for protected Android system settings are not implemented.
 - File transfers are streamed and limited to 1 GB per file. The receiving device needs enough free storage.

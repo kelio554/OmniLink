@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="omni_accessibility_description">อนุญาตให้ OmniLink แตะ ปัด และกรอกข้อความในแอปที่คุณเปิดอยู่ เมื่อคุณสั่งจาก Termux เท่านั้น ไม่มีการเก็บเนื้อหาหน้าจอหรืออ่านข้อความจาก Accessibility events</string>
+    <string name="omni_accessibility_description">อนุญาตให้ Pegasus แตะ ปัด และกรอกข้อความในแอปที่คุณเปิดอยู่ เมื่อคุณสั่งจาก Termux เท่านั้น ไม่มีการเก็บเนื้อหาหน้าจอหรืออ่านข้อความจาก Accessibility events</string>
 </resources>

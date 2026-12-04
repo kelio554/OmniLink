@@ -1,4 +1,4 @@
-name: OmniLink Release
+name: Pegasus Release
 on:
   push:
     tags: ['v*']
@@ -21,7 +21,7 @@ jobs:
         run: gradle --no-daemon assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: OmniLink-Android-APK
+          name: Pegasus-Android-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
 
   windows:
@@ -40,11 +40,11 @@ jobs:
           Copy-Item "install-explorer-menu.ps1" $publish
           Copy-Item "uninstall-explorer-menu.ps1" $publish
           Copy-Item "README.md" $publish
-          Compress-Archive -Path "$publish/*" -DestinationPath "OmniLink-Windows-x64.zip" -Force
+          Compress-Archive -Path "$publish/*" -DestinationPath "Pegasus-Windows-x64.zip" -Force
       - uses: actions/upload-artifact@v4
         with:
-          name: OmniLink-Windows-x64-ZIP
-          path: OmniLink-Windows-x64.zip
+          name: Pegasus-Windows-x64-ZIP
+          path: Pegasus-Windows-x64.zip
 
   protocol-tests:
     runs-on: ubuntu-latest
@@ -71,11 +71,11 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: OmniLink-Android-APK
+          name: Pegasus-Android-APK
           path: dist/android
       - uses: actions/download-artifact@v4
         with:
-          name: OmniLink-Windows-x64-ZIP
+          name: Pegasus-Windows-x64-ZIP
           path: dist/windows
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
@@ -83,4 +83,4 @@ jobs:
           generate_release_notes: true
           files: |
             dist/android/app-debug.apk
-            dist/windows/OmniLink-Windows-x64.zip
+            dist/windows/Pegasus-Windows-x64.zip

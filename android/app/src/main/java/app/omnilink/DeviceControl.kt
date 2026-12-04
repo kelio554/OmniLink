@@ -143,7 +143,7 @@ internal object DeviceControl {
                 return "OK|CTRL|VOLUME|" + volumePercent(am, stream)
             }
             "BRIGHTNESS" -> {
-                if (!Settings.System.canWrite(context)) return "ERR|ต้องอนุญาต 'แก้ไขการตั้งค่าระบบ' ให้ OmniLink ก่อน"
+                if (!Settings.System.canWrite(context)) return "ERR|ต้องอนุญาต 'แก้ไขการตั้งค่าระบบ' ให้ Pegasus ก่อน"
                 val level = p.getOrElse(2) { "" }.toIntOrNull()?.coerceIn(1, 100) ?: return "ERR|ความสว่างต้องเป็น 1-100"
                 Settings.System.putInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
                 Settings.System.putInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, level * 255 / 100)
@@ -158,7 +158,7 @@ internal object DeviceControl {
                     return "OK|CTRL|WIFI|" + wm.isWifiEnabled
                 }
                 // Android 10+ blocks direct toggling; use the accessibility service on the settings panel.
-                if (!OmniAccessibility.isConnected) return "ERR|Android 10+ ต้องเปิดบริการการเข้าถึงของ OmniLink เพื่อเปิด/ปิด Wi-Fi และเน็ต"
+                if (!OmniAccessibility.isConnected) return "ERR|Android 10+ ต้องเปิดบริการการเข้าถึงของ Pegasus เพื่อเปิด/ปิด Wi-Fi และเน็ต"
                 openSettings(context, if (p[1] == "WIFI") "wifi" else "internet")
                 return "OK|CTRL|" + p[1] + "|panel"
             }
@@ -210,7 +210,7 @@ internal object DeviceControl {
             val m = context.resources.displayMetrics
             return "OK|A11Y|SIZE|" + m.widthPixels + "|" + m.heightPixels
         }
-        if (!OmniAccessibility.isConnected) return "ERR|ต้องเปิดบริการการเข้าถึงของ OmniLink บนเครื่องนี้ก่อน"
+        if (!OmniAccessibility.isConnected) return "ERR|ต้องเปิดบริการการเข้าถึงของ Pegasus บนเครื่องนี้ก่อน"
         val ok = when (op) {
             "TAP" -> OmniAccessibility.tap(p[2].toFloat(), p[3].toFloat())
             "SWIPE" -> OmniAccessibility.swipe(p[2].toFloat(), p[3].toFloat(), p[4].toFloat(), p[5].toFloat(),

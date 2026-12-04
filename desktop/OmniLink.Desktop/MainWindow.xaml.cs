@@ -47,7 +47,7 @@ public partial class MainWindow : Window
     private string _pin = "";
     private readonly ObservableCollection<DeviceProfile> _devices = new();
     private readonly string _profilePath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "OmniLink", "devices.json");
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Pegasus", "devices.json");
     private string? _pendingFile;
     private TcpClient? _screenClient;
     private CancellationTokenSource? _screenCancellation;
@@ -67,7 +67,7 @@ public partial class MainWindow : Window
         DevicesBox.ItemsSource = _devices;
         try
         {
-            string appDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "OmniLink");
+            string appDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Pegasus");
             string persistentPin = SecretStore.LoadOrCreatePin(Path.Combine(appDir, "host-pin.dat"));
             string persistentDeviceId = SecretStore.LoadOrCreateDeviceId(Path.Combine(appDir, "host-device-id.dat"));
             _peerHost = new PeerHost(Environment.MachineName, Dispatcher, persistentPin, persistentDeviceId);
@@ -233,7 +233,7 @@ public partial class MainWindow : Window
                 if (_peerHost != null && parts[3] == _peerHost.DeviceId) continue;
                 string ip = packet.RemoteEndPoint.Address.ToString();
                 string name;
-                try { name = DecodeBase64Url(parts[4]); } catch { name = "OmniLink device"; }
+                try { name = DecodeBase64Url(parts[4]); } catch { name = "Pegasus device"; }
                 if (!seen.Add(parts[3])) continue;
                 RememberDevice(name, ip, parts[3]);
                 found++;
@@ -337,7 +337,7 @@ public partial class MainWindow : Window
     {
         if (DevicesBox.SelectedItem is not DeviceProfile profile)
         {
-            MessageBox.Show("กรุณาค้นหาหรือเลือกอุปกรณ์ที่บันทึกไว้ก่อน", "OmniLink");
+            MessageBox.Show("กรุณาค้นหาหรือเลือกอุปกรณ์ที่บันทึกไว้ก่อน", "Pegasus");
             return;
         }
         var dialog = new OpenFileDialog
@@ -348,7 +348,7 @@ public partial class MainWindow : Window
         if (dialog.ShowDialog() != true) return;
         try
         {
-            string profileDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "OmniLink", "profiles");
+            string profileDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Pegasus", "profiles");
             Directory.CreateDirectory(profileDir);
             string extension = Path.GetExtension(dialog.FileName).ToLowerInvariant();
             if (extension is not (".png" or ".jpg" or ".jpeg" or ".bmp" or ".gif"))
@@ -407,7 +407,7 @@ public partial class MainWindow : Window
             StatusText.Text = "เชื่อมต่อไม่สำเร็จ";
             ConnectionValue.Text = "ออฟไลน์";
             StatusDot.Fill = Brushes.OrangeRed;
-            MessageBox.Show(ex.Message, "การเชื่อมต่อ OmniLink", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(ex.Message, "การเชื่อมต่อ Pegasus", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -476,9 +476,9 @@ public partial class MainWindow : Window
 
     private async void SendClipboardToAll_Click(object sender, RoutedEventArgs e)
     {
-        if (_devices.Count == 0) { MessageBox.Show("กรุณาค้นหาและบันทึกอุปกรณ์อย่างน้อยหนึ่งเครื่องก่อน", "OmniLink"); return; }
+        if (_devices.Count == 0) { MessageBox.Show("กรุณาค้นหาและบันทึกอุปกรณ์อย่างน้อยหนึ่งเครื่องก่อน", "Pegasus"); return; }
         byte[] payload = Encoding.UTF8.GetBytes(ClipboardBox.Text);
-        if (payload.Length > 1000000) { MessageBox.Show("ข้อความคลิปบอร์ดจำกัดที่ 1 MB", "OmniLink"); return; }
+        if (payload.Length > 1000000) { MessageBox.Show("ข้อความคลิปบอร์ดจำกัดที่ 1 MB", "Pegasus"); return; }
         string originalIp = IpBox.Text;
         string originalPin = _pin;
         int sent = 0;
@@ -575,7 +575,7 @@ public partial class MainWindow : Window
 
     private async void SendFileToAll_Click(object sender, RoutedEventArgs e)
     {
-        if (_devices.Count == 0) { MessageBox.Show("กรุณาค้นหาและบันทึกอุปกรณ์อย่างน้อยหนึ่งเครื่องก่อน", "OmniLink"); return; }
+        if (_devices.Count == 0) { MessageBox.Show("กรุณาค้นหาและบันทึกอุปกรณ์อย่างน้อยหนึ่งเครื่องก่อน", "Pegasus"); return; }
         var picker = new OpenFileDialog { Title = "เลือกไฟล์เพื่อส่งไปยังอุปกรณ์ที่บันทึกไว้" };
         if (picker.ShowDialog() != true) return;
         string originalIp = IpBox.Text;
@@ -623,7 +623,7 @@ public partial class MainWindow : Window
                     result.Add(new RemoteFileItem { Name = DecodeBase64Url(row[0]), Size = long.Parse(row[1]) });
                 }
                 RemoteFilesList.ItemsSource = result;
-                FileStatus.Text = result.Count + " ไฟล์ในโฟลเดอร์ OmniLink ของอุปกรณ์";
+                FileStatus.Text = result.Count + " ไฟล์ในโฟลเดอร์ Pegasus ของอุปกรณ์";
             }
         }
         catch (Exception ex) { FileStatus.Text = "เรียกดูไฟล์ในอุปกรณ์ไม่ได้: " + ex.Message; }
@@ -633,7 +633,7 @@ public partial class MainWindow : Window
     {
         if (RemoteFilesList.SelectedItem is not RemoteFileItem item)
         {
-            MessageBox.Show("กรุณาเลือกไฟล์จากรายการก่อน", "OmniLink");
+            MessageBox.Show("กรุณาเลือกไฟล์จากรายการก่อน", "Pegasus");
             return;
         }
         var dialog = new SaveFileDialog { FileName = item.Name, Title = "บันทึกไฟล์จากอุปกรณ์" };

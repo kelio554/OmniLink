@@ -54,11 +54,11 @@ internal class TermuxBridgeServer(
         socket.bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), PORT), 16)
         server = socket
         running = true
-        thread(name = "OmniLink-Termux-Bridge") {
+        thread(name = "Pegasus-Termux-Bridge") {
             while (running) {
                 try {
                     val client = server?.accept() ?: break
-                    thread(name = "OmniLink-Termux-Request") { handle(client) }
+                    thread(name = "Pegasus-Termux-Request") { handle(client) }
                 } catch (_: Exception) {
                     if (!running) break
                 }
@@ -105,7 +105,7 @@ internal class TermuxBridgeServer(
                 if (method == "GET" && path == "/health") {
                     json(output, 200, JSONObject()
                         .put("ok", true)
-                        .put("service", "OmniLink Termux Bridge")
+                        .put("service", "Pegasus Termux Bridge")
                         .put("port", PORT)
                         .put("accessibility", OmniAccessibility.isConnected)
                         .put("screenActive", ScreenProjectionService.active))
@@ -139,7 +139,7 @@ internal class TermuxBridgeServer(
 
                     method == "GET" && path == "/v1/screen" -> {
                         if (!ScreenProjectionService.active) {
-                            json(output, 409, "screen_permission_required", "เปิดแชร์หน้าจอใน OmniLink และอนุญาตหน้าต่างของ Android ก่อน")
+                            json(output, 409, "screen_permission_required", "เปิดแชร์หน้าจอใน Pegasus และอนุญาตหน้าต่างของ Android ก่อน")
                             return
                         }
                         var frame = ScreenProjectionService.latestFrame
@@ -258,7 +258,7 @@ internal class TermuxBridgeServer(
     }
 
     private fun transferDirectory(): java.io.File =
-        java.io.File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir, "OmniLink")
+        java.io.File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir, "Pegasus")
             .apply { mkdirs() }
 
     private fun readLine(input: BufferedInputStream): String {

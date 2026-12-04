@@ -1,4 +1,4 @@
-# OmniLink LAN protocol — implementation 0.3
+# Pegasus LAN protocol — implementation 0.3
 
 ## Transport
 
