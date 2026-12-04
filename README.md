@@ -6,20 +6,22 @@ OmniLink is a local-network device sharing app for Android and Windows. Both pla
 
 | Source → destination | Status and supported operations |
 |---|---|
-| Android → Android | Device discovery, PIN-authenticated connection, status check, clipboard send, file send |
-| Android → Windows | Device discovery, PIN-authenticated connection, status check, clipboard send, file send |
+| Android → Android | Auto-discovery, PIN-paired device reconnect, status, clipboard, file, screen/audio streaming |
+| Android → Windows | Auto-discovery, PIN-paired reconnect, status, clipboard, file, Windows screen/audio receive |
 | Windows → Android | Discovery, status, clipboard, file send/download, Android screen receive, PC audio stream to phone |
-| Windows → Windows | Discovery, status, clipboard, file send/download |
+| Windows → Windows | Auto-discovery, saved secure PIN, status, clipboard, file send/download, screen and audio streaming |
 
-Every destination must have OmniLink running and its local peer service enabled. Android must have **Start connection** enabled. Windows starts its peer listener when the app opens. Devices should be on the same private LAN and client isolation must be disabled on the Wi-Fi access point.
+Every destination must have OmniLink running and its local peer service enabled. Android starts its peer service when the app opens. Windows starts its peer listener when the app opens. Both apps search automatically at startup; a manual search also rechecks saved peers and automatically reconnects to trusted devices. Devices should be on the same private LAN and client isolation must be disabled on the Wi-Fi access point.
 
 ## Android
 
 - Thai-first dashboard, device name, stable device ID and six-digit pairing PIN.
 - TCP peer endpoint on port 43821 and UDP discovery responder on port 43822, running as a foreground service.
 - Search for other OmniLink devices on the local network; connect using discovered IP and the destination's PIN, or enter IP manually.
-- Add multiple peers for clipboard broadcast; saved peer entries persist across app restarts.
+- Automatically starts its incoming service and searches for peers on app launch; manually searching also reconnects to saved peers.
+- Add multiple peers for clipboard broadcast; saved peer entries persist across app restarts and are encrypted with Android Keystore.
 - Send files to one or multiple saved peers using streamed transfer (up to 1 GB; avoids loading the entire file into memory).
+- Receive and play remote Android/Windows screen and optional audio streams from paired peers.
 - Receive files from connected Windows clients into the app-specific Downloads/OmniLink folder.
 - Battery, charging state, Android version and storage status endpoint.
 - Clipboard send/request, subject to Android clipboard access restrictions.
@@ -30,23 +32,25 @@ Every destination must have OmniLink running and its local peer service enabled.
 
 - Thai-first WPF dashboard; starts a TCP peer listener and UDP discovery responder when the app opens.
 - Displays a six-digit PIN for other devices to connect to this PC.
-- Discovers Android and Windows OmniLink peers and saves device profiles locally.
+- Automatically discovers peers at startup and on demand, then reconnects to saved devices.
+- Uses a persistent host PIN and encrypts saved peer PINs with Windows DPAPI.
 - Multiple saved peers, group status refresh, and group clipboard/file sending.
 - Peer host supports status, clipboard, file upload, file listing and file download.
 - Two-way clipboard and file transfer with Android.
 - Live receiver for Android-approved screen and available playback-audio streams.
-- Stream Windows playback audio to Android.
+- Stream Windows playback audio to Android or another Windows device.
+- Share the Windows desktop screen with Android or another Windows device.
 - Optional Windows Explorer context menu integration through the included PowerShell scripts.
 
-Windows peer-to-peer screen/audio streaming is not implemented yet; those media features currently target Android.
+Windows desktop screen and playback-audio streaming are supported to Android and Windows peers. Android screen capture remains subject to Android MediaProjection approval and playback-capture restrictions.
 
 ## Setup
 
 1. Install OmniLink on each Android phone and open the app.
-2. On Android devices that should accept incoming connections, tap **เริ่มการเชื่อมต่อ**.
-3. Open OmniLink.exe on Windows. Its peer listener starts automatically and shows the PC's PIN.
+2. Android starts its incoming peer service automatically. You can stop it from the main dashboard.
+3. Open OmniLink.exe on Windows. Its peer listener and automatic discovery start automatically and show the PC's persistent PIN.
 4. Keep all devices on the same private Wi-Fi/LAN.
-5. Use **ค้นหาอุปกรณ์** to discover peers, select one, and enter that peer's PIN. Android can also add multiple peers and send clipboard text to all of them.
+5. Both platforms search automatically. Search manually to refresh the list. For a new device, select it and enter its PIN once; paired devices reconnect automatically on later launches.
 6. Use the file/clipboard controls to transfer data.
 
 For Android screen sharing, start sharing on the phone and approve Android's MediaProjection prompt. On Windows, open the screen tab and choose View phone screen. To send PC audio to Android, use the Windows audio streaming control.
@@ -55,9 +59,9 @@ Files received by Android are stored in the app-specific Downloads/OmniLink fold
 
 ## Security and platform boundaries
 
-- Pairing uses a fresh HMAC-SHA256 challenge-response; the PIN is not sent directly.
+- Pairing uses a fresh HMAC-SHA256 challenge-response; the PIN is not sent directly. Windows stores peer PINs and its host PIN using DPAPI; Android encrypts its peer list using Android Keystore.
 - The PIN is six digits and captured challenge/proof data can still be brute-forced offline. This is not a production-grade trust model.
-- LAN payloads are not encrypted in this build. Use a trusted private network only; do not forward TCP 43821 or UDP 43822 to the internet.
+- LAN payloads are not encrypted in this build. Use a trusted private network only; do not forward TCP 43821 or UDP 43822 to the internet. A six-digit first-pair PIN is not a high-entropy credential; do not reuse it elsewhere.
 - Android clipboard reads can be denied when OmniLink is not foregrounded.
 - Screen capture and Android playback-audio capture require explicit user permission; some apps can opt out of playback capture.
 - Bluetooth LE bootstrap/automatic pairing and remote toggles for protected Android system settings are not implemented.
@@ -66,4 +70,4 @@ Files received by Android are stored in the app-specific Downloads/OmniLink fold
 
 ## Build
 
-Push a version tag such as `v0.4.1-beta.1` to trigger the release workflow. It builds the Android APK and self-contained Windows x64 ZIP and attaches both to a GitHub Release. Branch pushes run the platform build workflows.
+Push a version tag such as `v0.5.0-beta.1` to trigger the release workflow. It builds the Android APK and self-contained Windows x64 ZIP and attaches both to a GitHub Release. Branch pushes run the platform build workflows.

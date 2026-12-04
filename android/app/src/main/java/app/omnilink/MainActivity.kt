@@ -11,6 +11,8 @@ import android.os.Bundle
 import android.os.Environment
 import android.os.StatFs
 import android.provider.OpenableColumns
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.media.AudioFormat
 import android.media.AudioTrack
 import android.media.AudioAttributes
@@ -20,11 +22,14 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -43,6 +48,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import java.security.SecureRandom
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
@@ -75,6 +81,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val savedName = prefs.getString("device_name", android.os.Build.MODEL ?: "Android device") ?: "Android device"
+        startServer()
         setContent {
             OmniLinkApp(
                 pin, deviceId, savedName, localIp(), LanServerService.isRunning,
@@ -409,24 +416,28 @@ internal class LocalServer(
 
 private fun loadSavedPeers(context: Context): List<SavedPeer> {
     return try {
-        val raw = context.getSharedPreferences("omnilink", Context.MODE_PRIVATE).getString("saved_peers", "[]") ?: "[]"
+        val prefs = context.getSharedPreferences("omnilink", Context.MODE_PRIVATE)
+        val encrypted = prefs.getString("saved_peers_secure", null)
+        val raw = if (encrypted != null) PeerSecretStore.decrypt(encrypted) else prefs.getString("saved_peers", "[]") ?: "[]"
         val array = JSONArray(raw)
-        (0 until array.length()).mapNotNull { index ->
+        val peers = (0 until array.length()).mapNotNull { index ->
             val item = array.optJSONObject(index) ?: return@mapNotNull null
             val name = item.optString("name")
             val ip = item.optString("ip")
             val pin = item.optString("pin")
-            if (ip.isBlank() || pin.length != 6 || !pin.all(Char::isDigit)) null else SavedPeer(name.ifBlank { ip }, ip, pin)
+            val id = item.optString("deviceId")
+            if (ip.isBlank() || pin.length != 6 || !pin.all(Char::isDigit)) null else SavedPeer(name.ifBlank { ip }, ip, pin, id)
         }
+        if (encrypted == null && peers.isNotEmpty()) saveSavedPeers(context, peers)
+        peers
     } catch (_: Exception) { emptyList() }
 }
 
 private fun saveSavedPeers(context: Context, peers: List<SavedPeer>) {
     val array = JSONArray()
-    peers.forEach { peer ->
-        array.put(JSONObject().put("name", peer.name).put("ip", peer.ip).put("pin", peer.pin))
-    }
-    context.getSharedPreferences("omnilink", Context.MODE_PRIVATE).edit().putString("saved_peers", array.toString()).apply()
+    peers.forEach { peer -> array.put(JSONObject().put("name", peer.name).put("ip", peer.ip).put("pin", peer.pin).put("deviceId", peer.deviceId)) }
+    val prefs = context.getSharedPreferences("omnilink", Context.MODE_PRIVATE)
+    prefs.edit().putString("saved_peers_secure", PeerSecretStore.encrypt(array.toString())).remove("saved_peers").apply()
 }
 
 @Composable
@@ -488,6 +499,60 @@ private fun OmniLinkApp(
             }
         }
     }
+    var remoteBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var remoteScreenSession by remember { mutableStateOf<PeerScreenSession?>(null) }
+    var remoteScreenStatus by remember { mutableStateOf("ยังไม่ได้รับหน้าจอจากอุปกรณ์อื่น") }
+    var remoteFileTarget by remember { mutableStateOf<SavedPeer?>(null) }
+    var remoteFiles by remember { mutableStateOf(emptyList<RemotePeerFile>()) }
+    var remoteFileStatus by remember { mutableStateOf("ยังไม่ได้เรียกดูไฟล์จากอุปกรณ์อื่น") }
+
+    val scanAndConnect: () -> Unit = {
+        if (!peerBusy) {
+            peerBusy = true
+            peerNotice = "กำลังค้นหาและเชื่อมต่ออุปกรณ์ที่จับคู่ไว้โดยอัตโนมัติ…"
+            val knownPeers = savedPeers.toList()
+            thread(name = "OmniLink-AutoDiscovery") {
+                val found = try { PeerDiscovery.scan(context).filterNot { it.deviceId == deviceId } } catch (_: Exception) { emptyList() }
+                val refreshed = knownPeers.map { known ->
+                    val discovered = found.firstOrNull { (known.deviceId.isNotBlank() && it.deviceId == known.deviceId) || it.ip == known.ip }
+                    if (discovered == null) known else known.copy(name = discovered.name, ip = discovered.ip, deviceId = discovered.deviceId)
+                }
+                var online = 0
+                val states = mutableListOf<String>()
+                refreshed.forEach { target ->
+                    try {
+                        val response = PeerClient.request(target.ip, target.pin, "STATUS")
+                        val fields = response.split("|")
+                        if (fields.size >= 9 && fields[0] == "OK" && fields[1] == "STATUS") {
+                            val remoteName = String(Base64.decode(fields[2], Base64.URL_SAFE or Base64.NO_WRAP), Charsets.UTF_8)
+                            online++
+                            states.add("$remoteName ออนไลน์")
+                        } else states.add(target.name + " ตอบกลับไม่ถูกต้อง")
+                    } catch (_: Exception) { states.add(target.name + " ออฟไลน์") }
+                }
+                val unknownCount = found.count { peer -> refreshed.none { it.deviceId == peer.deviceId || it.ip == peer.ip } }
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    discoveredPeers = found
+                    savedPeers = refreshed
+                    saveSavedPeers(context, refreshed)
+                    peerNotice = "พบ ${found.size} เครื่อง • อัตโนมัติออนไลน์ $online/${refreshed.size} เครื่อง • เครื่องใหม่รอ PIN $unknownCount เครื่อง"
+                    if (states.isNotEmpty()) peerNotice += "\n" + states.joinToString(" • ")
+                    peerBusy = false
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        running = true
+        notice = "เปิดบริการรับการเชื่อมต่อแล้ว กำลังค้นหาอุปกรณ์ที่จับคู่ไว้"
+        scanAndConnect()
+    }
+
+    DisposableEffect(Unit) {
+        onDispose { remoteScreenSession?.stop() }
+    }
+
     MaterialTheme(colorScheme = if (dark) darkColorScheme(primary = androidx.compose.ui.graphics.Color(0xFF8B9CFF), secondary = androidx.compose.ui.graphics.Color(0xFF62D6C5)) else lightColorScheme()) {
         Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
             Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 18.dp)) {
@@ -530,18 +595,7 @@ private fun OmniLinkApp(
                         Text("เชื่อมต่ออุปกรณ์อื่น", style = MaterialTheme.typography.titleLarge)
                         Text("ค้นหาอุปกรณ์ใน Wi-Fi เดียวกัน หรือกรอก IP และ PIN ด้วยตนเอง", style = MaterialTheme.typography.bodySmall)
                         Spacer(Modifier.height(8.dp))
-                        OutlinedButton(enabled = !peerBusy, onClick = {
-                            peerBusy = true
-                            peerNotice = "กำลังค้นหาอุปกรณ์ในเครือข่าย…"
-                            thread {
-                                val found = try { PeerDiscovery.scan(context) } catch (_: Exception) { emptyList() }
-                                android.os.Handler(android.os.Looper.getMainLooper()).post {
-                                    discoveredPeers = found
-                                    peerNotice = if (found.isEmpty()) "ไม่พบอุปกรณ์ ตรวจสอบ Wi-Fi และเปิด OmniLink บนอุปกรณ์ปลายทาง" else "พบอุปกรณ์ ${found.size} เครื่อง"
-                                    peerBusy = false
-                                }
-                            }
-                        }) { Text("ค้นหาอุปกรณ์") }
+                        OutlinedButton(enabled = !peerBusy, onClick = scanAndConnect) { Text(if (peerBusy) "กำลังค้นหา/เชื่อมต่อ…" else "ค้นหาและเชื่อมต่ออัตโนมัติ") }
                         discoveredPeers.forEach { found ->
                             TextButton(onClick = { peerIp = found.ip; peerNotice = "เลือก ${found.name} แล้ว กรุณาใส่ PIN" }) {
                                 Text("${found.name}  •  ${found.ip}")
@@ -552,7 +606,8 @@ private fun OmniLinkApp(
                         OutlinedTextField(value = peerPin, onValueChange = { peerPin = it.filter { ch -> ch.isDigit() }.take(6) }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("PIN 6 หลักของปลายทาง") })
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(enabled = peerIp.isNotBlank() && peerPin.length == 6, onClick = {
-                                val target = SavedPeer(discoveredPeers.firstOrNull { it.ip == peerIp.trim() }?.name ?: peerIp.trim(), peerIp.trim(), peerPin)
+                                val discovered = discoveredPeers.firstOrNull { it.ip == peerIp.trim() }
+                                val target = SavedPeer(discovered?.name ?: peerIp.trim(), peerIp.trim(), peerPin, discovered?.deviceId ?: "")
                                 savedPeers = (savedPeers.filterNot { it.ip == target.ip } + target)
                                 saveSavedPeers(context, savedPeers)
                                 peerNotice = "บันทึก ${target.name} แล้ว (${savedPeers.size} เครื่อง)"
@@ -593,12 +648,63 @@ private fun OmniLinkApp(
                             Spacer(Modifier.height(8.dp))
                             Text("อุปกรณ์ที่บันทึก (${savedPeers.size})", style = MaterialTheme.typography.titleMedium)
                             savedPeers.forEach { target ->
-                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("${target.name} • ${target.ip}", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                                    TextButton(onClick = {
-                                        savedPeers = savedPeers.filterNot { it.ip == target.ip }
-                                        saveSavedPeers(context, savedPeers)
-                                    }) { Text("ลบ") }
+                                Column(Modifier.fillMaxWidth()) {
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text("${target.name} • ${target.ip}", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                                        TextButton(onClick = {
+                                            savedPeers = savedPeers.filterNot { it.ip == target.ip }
+                                            saveSavedPeers(context, savedPeers)
+                                        }) { Text("ลบ") }
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        TextButton(enabled = !peerBusy, onClick = {
+                                            peerBusy = true
+                                            thread {
+                                                val result = try { PeerClient.getClipboard(target.ip, target.pin) } catch (e: Exception) { null }
+                                                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                                    if (result != null) { clipText = result; onClipboard(result); peerNotice = "รับคลิปบอร์ดจาก ${target.name} แล้ว" }
+                                                    else peerNotice = "รับคลิปบอร์ดจาก ${target.name} ไม่สำเร็จ"
+                                                    peerBusy = false
+                                                }
+                                            }
+                                        }) { Text("รับคลิปบอร์ด") }
+                                        TextButton(enabled = !peerBusy, onClick = {
+                                            peerBusy = true
+                                            thread {
+                                                val result = try { PeerClient.listFiles(target.ip, target.pin) to null } catch (e: Exception) { null to e.message }
+                                                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                                    remoteFileTarget = target
+                                                    remoteFiles = result.first ?: emptyList()
+                                                    remoteFileStatus = result.second?.let { "เรียกดูไฟล์ไม่สำเร็จ: $it" } ?: "พบ ${remoteFiles.size} ไฟล์ใน ${target.name}"
+                                                    peerBusy = false
+                                                }
+                                            }
+                                        }) { Text("ดูไฟล์") }
+                                    }
+                                }
+                            }
+                            if (remoteFileTarget != null) {
+                                Spacer(Modifier.height(8.dp))
+                                Text("ไฟล์จาก ${remoteFileTarget!!.name}", style = MaterialTheme.typography.titleMedium)
+                                Text(remoteFileStatus, style = MaterialTheme.typography.bodySmall)
+                                remoteFiles.forEach { remoteFile ->
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        Text(remoteFile.name + " • " + android.text.format.Formatter.formatFileSize(context, remoteFile.size), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                                        TextButton(enabled = !peerBusy, onClick = {
+                                            val target = remoteFileTarget ?: return@TextButton
+                                            peerBusy = true
+                                            thread {
+                                                val result = try {
+                                                    val directory = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir, "OmniLink").apply { mkdirs() }
+                                                    val safeName = File(remoteFile.name).name.replace(Regex("[^A-Za-z0-9._ -]"), "_").take(120).ifBlank { "downloaded_file" }
+                                                    val destination = File(directory, safeName)
+                                                    destination.outputStream().buffered().use { PeerClient.downloadFile(target.ip, target.pin, remoteFile.name, it) }
+                                                    "ดาวน์โหลด ${destination.name} แล้ว: ${destination.absolutePath}"
+                                                } catch (e: Exception) { "ดาวน์โหลดไม่สำเร็จ: " + (e.message ?: "ผิดพลาด") }
+                                                android.os.Handler(android.os.Looper.getMainLooper()).post { remoteFileStatus = result; peerNotice = result; peerBusy = false }
+                                            }
+                                        }) { Text("ดาวน์โหลด") }
+                                    }
                                 }
                             }
                             OutlinedButton(enabled = !peerBusy && clipText.isNotEmpty(), onClick = {
@@ -646,14 +752,41 @@ private fun OmniLinkApp(
                         Button(onClick = { onClipboard(clipText); notice = "คัดลอกลงคลิปบอร์ดเครื่องนี้แล้ว" }, enabled = clipText.isNotEmpty(), modifier = Modifier.fillMaxWidth()) { Text("คัดลอกลงเครื่องนี้") }
                     }
                     2 -> {
-                        Text("แชร์หน้าจอ", style = MaterialTheme.typography.titleLarge)
-                        Text("ระบบจะแสดงหน้าต่างยืนยันก่อนแชร์หน้าจอ", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 8.dp))
-                        Button(onClick = { onStartScreen(); screenActive = true; notice = "กรุณาอนุญาตการจับภาพหน้าจอและเสียง" }, enabled = !screenActive, modifier = Modifier.fillMaxWidth()) { Text("เริ่มแชร์หน้าจอ") }
-                        OutlinedButton(onClick = { onStopScreen(); screenActive = false; notice = "หยุดแชร์หน้าจอแล้ว" }, enabled = screenActive, modifier = Modifier.fillMaxWidth()) { Text("หยุดแชร์หน้าจอ") }
+                        Text("แชร์และรับชมหน้าจอ", style = MaterialTheme.typography.titleLarge)
+                        Text("แชร์หน้าจอเครื่องนี้ หรือรับชมหน้าจอ Windows/Android ที่จับคู่ไว้", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 8.dp))
+                        Button(onClick = { onStartScreen(); screenActive = true; notice = "กรุณาอนุญาตการจับภาพหน้าจอและเสียง" }, enabled = !screenActive, modifier = Modifier.fillMaxWidth()) { Text("แชร์หน้าจอเครื่องนี้") }
+                        OutlinedButton(onClick = { onStopScreen(); screenActive = false; notice = "หยุดแชร์หน้าจอแล้ว" }, enabled = screenActive, modifier = Modifier.fillMaxWidth()) { Text("หยุดแชร์หน้าจอเครื่องนี้") }
+                        Spacer(Modifier.height(12.dp))
+                        Text("รับชมจากอุปกรณ์ที่จับคู่", style = MaterialTheme.typography.titleMedium)
+                        savedPeers.forEach { target ->
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(target.name, modifier = Modifier.weight(1f))
+                                TextButton(onClick = {
+                                    remoteScreenSession?.stop()
+                                    remoteBitmap = null
+                                    remoteScreenStatus = "กำลังเชื่อมต่อหน้าจอ ${target.name}…"
+                                    val handler = android.os.Handler(android.os.Looper.getMainLooper())
+                                    remoteScreenSession = PeerScreenSession(target, { frame ->
+                                        handler.post { remoteBitmap = frame; remoteScreenStatus = "กำลังรับภาพจาก ${target.name}" }
+                                    }, { message -> handler.post { remoteScreenStatus = message } })
+                                }) { Text("ดูหน้าจอ") }
+                            }
+                        }
+                        OutlinedButton(onClick = {
+                            remoteScreenSession?.stop()
+                            remoteScreenSession = null
+                            remoteBitmap = null
+                            remoteScreenStatus = "หยุดรับชมแล้ว"
+                        }, enabled = remoteScreenSession != null, modifier = Modifier.fillMaxWidth()) { Text("หยุดรับชมระยะไกล") }
+                        Text(remoteScreenStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                        remoteBitmap?.let { frame ->
+                            Image(bitmap = frame.asImageBitmap(), contentDescription = "หน้าจออุปกรณ์ระยะไกล", modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp), contentScale = ContentScale.Fit)
+                        }
                     }
                     else -> {
                         Text("ความเป็นส่วนตัวและการเชื่อมต่อ", style = MaterialTheme.typography.titleLarge)
-                        Text("เชื่อมต่อโดยตรงในเครือข่ายท้องถิ่น ใช้ PIN 6 หลักในการจับคู่ ห้ามเปิดพอร์ตนี้สู่อินเทอร์เน็ตสาธารณะ", modifier = Modifier.padding(top = 8.dp))
+                        Text("เมื่อเปิดแอป ระบบจะเปิดบริการรับการเชื่อมต่อ ค้นหาอุปกรณ์ และเชื่อมต่อกับอุปกรณ์ที่จับคู่ไว้โดยอัตโนมัติ", modifier = Modifier.padding(top = 8.dp))
+                        Text("รายการอุปกรณ์และ PIN ถูกเข้ารหัสด้วย Android Keystore ส่วนอุปกรณ์ใหม่ต้องใส่ PIN 6 หลักหนึ่งครั้ง", modifier = Modifier.padding(top = 8.dp))
                         Text("การแชร์หน้าจอต้องได้รับอนุญาตจาก Android แอปทั่วไปไม่สามารถควบคุม Wi-Fi และ Bluetooth ได้อย่างอิสระ", modifier = Modifier.padding(top = 8.dp))
                     }
                 }

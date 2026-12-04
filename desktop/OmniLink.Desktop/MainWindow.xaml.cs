@@ -9,9 +9,11 @@ using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 
 namespace OmniLink.Desktop;
 
@@ -21,8 +23,10 @@ public sealed class DeviceProfile
     public string Ip { get; set; } = "";
     public string DeviceId { get; set; } = "";
     public string AvatarPath { get; set; } = "";
-    public string LastStatus { get; set; } = "Not checked";
-    public string DisplayName => Name + "  •  " + Ip;
+    public string ProtectedPin { get; set; } = "";
+    [JsonIgnore] public string Pin { get; set; } = "";
+    public string LastStatus { get; set; } = "รอตรวจสอบ";
+    public string DisplayName => Name + "  •  " + Ip + (string.IsNullOrWhiteSpace(LastStatus) ? "" : "  •  " + LastStatus);
 }
 
 public sealed class RemoteFileItem
@@ -35,6 +39,8 @@ public sealed class RemoteFileItem
 public partial class MainWindow : Window
 {
     private bool _dark = true;
+    private bool _discoveryRunning;
+    private DispatcherTimer? _discoveryTimer;
     private PeerHost? _peerHost;
     private const int TcpPort = 43821;
     private const int DiscoveryPort = 43822;
@@ -61,15 +67,24 @@ public partial class MainWindow : Window
         DevicesBox.ItemsSource = _devices;
         try
         {
-            _peerHost = new PeerHost(Environment.MachineName, Dispatcher);
+            string appDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "OmniLink");
+            string persistentPin = SecretStore.LoadOrCreatePin(Path.Combine(appDir, "host-pin.dat"));
+            _peerHost = new PeerHost(Environment.MachineName, Dispatcher, persistentPin);
             _peerHost.Start();
-            HostPinText.Text = "รหัสจับคู่คอมพิวเตอร์เครื่องนี้: " + _peerHost.Pin;
+            HostPinText.Text = "รหัสจับคู่คอมพิวเตอร์เครื่องนี้: " + _peerHost.Pin + " (คงเดิมหลังเปิดแอปใหม่)";
         }
         catch (Exception ex)
         {
             HostPinText.Text = "เปิดรับการเชื่อมต่อไม่ได้: " + ex.Message;
         }
         LoadProfiles();
+        Loaded += async (_, _) =>
+        {
+            await DiscoverAndConnectAsync(true);
+            _discoveryTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
+            _discoveryTimer.Tick += async (_, _) => await DiscoverAndConnectAsync(true);
+            _discoveryTimer.Start();
+        };
         _pendingFile = Environment.GetCommandLineArgs().Skip(1).FirstOrDefault(File.Exists);
         if (_pendingFile != null)
             ActivityText.Text = "เลือกไฟล์จาก Explorer: " + Path.GetFileName(_pendingFile) + " เชื่อมต่ออุปกรณ์เพื่อส่งไฟล์";
@@ -109,9 +124,14 @@ public partial class MainWindow : Window
 
     private async Task<(TcpClient Client, NetworkStream Stream)> OpenAuthenticatedAsync(CancellationToken cancellationToken = default)
     {
-        string ip = IpBox.Text.Trim();
+        return await OpenAuthenticatedAsync(IpBox.Text.Trim(), _pin, cancellationToken);
+    }
+
+    private async Task<(TcpClient Client, NetworkStream Stream)> OpenAuthenticatedAsync(string ip, string pin, CancellationToken cancellationToken = default)
+    {
         if (string.IsNullOrWhiteSpace(ip)) throw new InvalidOperationException("กรุณาค้นหาหรือกรอก IP ของอุปกรณ์ก่อน");
         if (!IPAddress.TryParse(ip, out _)) throw new InvalidOperationException("รูปแบบ IP ไม่ถูกต้อง");
+        if (string.IsNullOrWhiteSpace(pin)) throw new InvalidOperationException("อุปกรณ์นี้ยังไม่ได้จับคู่ กรุณาใส่ PIN 6 หลัก");
         var client = new TcpClient();
         try
         {
@@ -124,7 +144,7 @@ public partial class MainWindow : Window
             if (challengeParts.Length != 2 || challengeParts[0] != "CHALLENGE")
                 throw new UnauthorizedAccessException("Phone did not provide a valid authentication challenge.");
             byte[] nonce = DecodeBase64UrlBytes(challengeParts[1]);
-            byte[] proof = HMACSHA256.HashData(Encoding.UTF8.GetBytes(_pin), nonce);
+            byte[] proof = HMACSHA256.HashData(Encoding.UTF8.GetBytes(pin), nonce);
             await WriteLineAsync(stream, "AUTH|" + EncodeBase64Url(proof), cancellationToken);
             string auth = await ReadLineAsync(stream, cancellationToken);
             if (auth != "OK|AUTH") throw new UnauthorizedAccessException(auth);
@@ -145,7 +165,11 @@ public partial class MainWindow : Window
             var items = JsonSerializer.Deserialize<List<DeviceProfile>>(File.ReadAllText(_profilePath));
             if (items == null) return;
             foreach (var item in items.Where(x => !string.IsNullOrWhiteSpace(x.Ip)))
+            {
+                try { item.Pin = string.IsNullOrWhiteSpace(item.ProtectedPin) ? "" : SecretStore.Unprotect(item.ProtectedPin); }
+                catch { item.Pin = ""; item.LastStatus = "ต้องจับคู่ใหม่"; }
                 _devices.Add(item);
+            }
             if (_devices.Count > 0) DevicesBox.SelectedIndex = 0;
         }
         catch { ActivityText.Text = "อ่านรายการอุปกรณ์ที่บันทึกไว้ไม่ได้ แต่ยังเชื่อมต่ออุปกรณ์ใหม่ได้"; }
@@ -156,12 +180,14 @@ public partial class MainWindow : Window
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_profilePath)!);
+            foreach (var item in _devices)
+                item.ProtectedPin = string.IsNullOrWhiteSpace(item.Pin) ? "" : SecretStore.Protect(item.Pin);
             File.WriteAllText(_profilePath, JsonSerializer.Serialize(_devices, new JsonSerializerOptions { WriteIndented = true }));
         }
         catch (Exception ex) { ActivityText.Text = "บันทึกโปรไฟล์อุปกรณ์ไม่ได้: " + ex.Message; }
     }
 
-    private void RememberDevice(string name, string ip, string deviceId)
+    private void RememberDevice(string name, string ip, string deviceId, string pin = "")
     {
         var existing = _devices.FirstOrDefault(x => x.DeviceId == deviceId || x.Ip == ip);
         if (existing == null)
@@ -172,13 +198,18 @@ public partial class MainWindow : Window
         existing.Name = name;
         existing.Ip = ip;
         if (!string.IsNullOrWhiteSpace(deviceId)) existing.DeviceId = deviceId;
+        if (!string.IsNullOrWhiteSpace(pin)) existing.Pin = pin;
         DevicesBox.SelectedItem = existing;
         LoadSelectedAvatar(existing);
         SaveProfiles();
     }
 
-    private async void Discover_Click(object sender, RoutedEventArgs e)
+    private async void Discover_Click(object sender, RoutedEventArgs e) => await DiscoverAndConnectAsync(false);
+
+    private async Task DiscoverAndConnectAsync(bool startup)
     {
+        if (_discoveryRunning) return;
+        _discoveryRunning = true;
         DiscoverButtonBusy(true);
         try
         {
@@ -186,8 +217,9 @@ public partial class MainWindow : Window
             udp.EnableBroadcast = true;
             byte[] request = Encoding.UTF8.GetBytes("OMNILINK_DISCOVER");
             await udp.SendAsync(request, new IPEndPoint(IPAddress.Broadcast, DiscoveryPort));
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
             int found = 0;
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             while (!timeout.IsCancellationRequested)
             {
                 UdpReceiveResult packet;
@@ -195,17 +227,72 @@ public partial class MainWindow : Window
                 catch (OperationCanceledException) { break; }
                 string[] parts = Encoding.UTF8.GetString(packet.Buffer).Split('|');
                 if (parts.Length != 5 || parts[0] != "OMNILINK" || parts[1] != "1") continue;
+                if (_peerHost != null && parts[3] == _peerHost.DeviceId) continue;
                 string ip = packet.RemoteEndPoint.Address.ToString();
                 string name;
-                try { name = DecodeBase64Url(parts[4]); } catch { name = "อุปกรณ์ Android"; }
+                try { name = DecodeBase64Url(parts[4]); } catch { name = "OmniLink device"; }
+                if (!seen.Add(parts[3])) continue;
                 RememberDevice(name, ip, parts[3]);
-                IpBox.Text = ip;
                 found++;
             }
-            ActivityText.Text = found > 0 ? "พบอุปกรณ์ " + found + " เครื่องในเครือข่าย" : "ไม่พบอุปกรณ์ OmniLink ตรวจสอบ Wi-Fi และเปิดบริการรับการเชื่อมต่อบนอุปกรณ์ปลายทาง";
+
+            int online = 0;
+            int needsPairing = 0;
+            var lines = new List<string>();
+            foreach (var profile in _devices.Where(x => seen.Contains(x.DeviceId) || found == 0).ToList())
+            {
+                if (string.IsNullOrWhiteSpace(profile.Pin))
+                {
+                    profile.LastStatus = "ต้องใส่ PIN ครั้งแรก";
+                    needsPairing++;
+                    continue;
+                }
+                try
+                {
+                    using var timeoutConnect = new CancellationTokenSource(TimeSpan.FromSeconds(6));
+                    var (client, stream) = await OpenAuthenticatedAsync(profile.Ip, profile.Pin, timeoutConnect.Token);
+                    using (client)
+                    {
+                        await WriteLineAsync(stream, "STATUS", timeoutConnect.Token);
+                        string response = await ReadLineAsync(stream, timeoutConnect.Token);
+                        var fields = response.Split('|');
+                        if (fields.Length < 9 || fields[0] != "OK" || fields[1] != "STATUS") throw new IOException(response);
+                        profile.Name = DecodeBase64Url(fields[2]);
+                        bool hasBattery = int.TryParse(fields[3], out int battery) && battery >= 0;
+                        bool charging = bool.TryParse(fields[6], out var isCharging) && isCharging;
+                        profile.LastStatus = "ออนไลน์" + (hasBattery ? $" • {battery}%" : "") + (charging ? " • กำลังชาร์จ" : "");
+                        online++;
+                        lines.Add(profile.Name + " • " + profile.Ip + " • " + profile.LastStatus);
+                        if (DevicesBox.SelectedItem == profile) UpdateDeviceStatus(fields);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    profile.LastStatus = "ออฟไลน์";
+                    lines.Add(profile.Name + " • " + profile.Ip + " • ออฟไลน์ (" + ex.Message + ")");
+                }
+            }
+            SaveProfiles();
+            GroupStatusText.Text = string.Join(Environment.NewLine, lines);
+            DevicesBox.Items.Refresh();
+            ActivityText.Text = $"ค้นพบ {found} เครื่อง • เชื่อมต่ออัตโนมัติได้ {online} เครื่อง • ต้องจับคู่ครั้งแรก {needsPairing} เครื่อง";
+            if (found > 0 && IpBox.Text.Length == 0 && DevicesBox.SelectedItem is DeviceProfile selected) IpBox.Text = selected.Ip;
         }
         catch (Exception ex) { ActivityText.Text = "ค้นหาอุปกรณ์ไม่สำเร็จ: " + ex.Message; }
-        finally { DiscoverButtonBusy(false); }
+        finally { _discoveryRunning = false; DiscoverButtonBusy(false); }
+    }
+
+    private void UpdateDeviceStatus(string[] parts)
+    {
+        string name = DecodeBase64Url(parts[2]);
+        int.TryParse(parts[3], out int battery);
+        BatteryValue.Text = battery >= 0 ? battery + "%" : "ไม่มีข้อมูล";
+        StorageValue.Text = parts[4] + " / " + parts[5] + " MB";
+        ChargingValue.Text = battery < 0 ? "ไม่มีข้อมูล" : (bool.TryParse(parts[6], out bool charging) && charging ? "กำลังชาร์จ" : "ไม่ได้เสียบชาร์จ");
+        PhoneNameValue.Text = name;
+        ConnectionValue.Text = "ออนไลน์";
+        StatusText.Text = "เชื่อมต่อกับ " + name;
+        StatusDot.Fill = new SolidColorBrush(Color.FromRgb(75, 205, 145));
     }
 
     private void DiscoverButtonBusy(bool busy)
@@ -275,9 +362,14 @@ public partial class MainWindow : Window
 
     private async void Connect_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new PinDialog { Owner = this };
-        if (dialog.ShowDialog() != true) return;
-        _pin = dialog.PinValue;
+        var selectedProfile = DevicesBox.SelectedItem as DeviceProfile;
+        string selectedIp = IpBox.Text.Trim();
+        var dialog = selectedProfile != null && selectedProfile.Ip == selectedIp && !string.IsNullOrWhiteSpace(selectedProfile.Pin)
+            ? null
+            : new PinDialog(selectedProfile?.Name ?? selectedIp) { Owner = this };
+        if (dialog != null && dialog.ShowDialog() != true) return;
+        _pin = selectedProfile != null && selectedProfile.Ip == selectedIp && !string.IsNullOrWhiteSpace(selectedProfile.Pin)
+            ? selectedProfile.Pin : dialog!.PinValue;
         try
         {
             var (client, stream) = await OpenAuthenticatedAsync();
@@ -297,7 +389,8 @@ public partial class MainWindow : Window
                 StatusText.Text = "เชื่อมต่อกับ " + name + " (" + IpBox.Text.Trim() + ")";
                 StatusDot.Fill = new SolidColorBrush(Color.FromRgb(75, 205, 145));
                 ActivityText.Text = "ยืนยันตัวตนกับอุปกรณ์แล้ว เวอร์ชันระบบ " + parts[7] + " ได้รับสถานะอุปกรณ์แล้ว";
-                RememberDevice(name, IpBox.Text.Trim(), "");
+                RememberDevice(name, IpBox.Text.Trim(), selectedProfile?.DeviceId ?? "", _pin);
+                SaveProfiles();
             }
             if (_pendingFile != null && File.Exists(_pendingFile))
             {
@@ -347,17 +440,12 @@ public partial class MainWindow : Window
         var lines = new List<string>();
         foreach (var profile in _devices.ToList())
         {
-            var dialog = new PinDialog(profile.Name) { Owner = this };
-            if (dialog.ShowDialog() != true)
-            {
-                profile.LastStatus = "Skipped";
-                lines.Add(profile.Name + ": skipped");
-                continue;
-            }
+            string? profilePin = ResolveProfilePin(profile);
+            if (profilePin == null) { profile.LastStatus = "รอจับคู่"; lines.Add(profile.Name + ": รอจับคู่"); continue; }
             try
             {
                 IpBox.Text = profile.Ip;
-                _pin = dialog.PinValue;
+                _pin = profilePin;
                 var (client, stream) = await OpenAuthenticatedAsync();
                 using (client)
                 {
@@ -394,12 +482,12 @@ public partial class MainWindow : Window
         var failures = new List<string>();
         foreach (var profile in _devices.ToList())
         {
-            var dialog = new PinDialog(profile.Name) { Owner = this };
-            if (dialog.ShowDialog() != true) { failures.Add(profile.Name + ": skipped"); continue; }
+            string? profilePin = ResolveProfilePin(profile);
+            if (profilePin == null) { failures.Add(profile.Name + ": ยังไม่ได้จับคู่"); continue; }
             try
             {
                 IpBox.Text = profile.Ip;
-                _pin = dialog.PinValue;
+                _pin = profilePin;
                 var (client, stream) = await OpenAuthenticatedAsync();
                 using (client)
                 {
@@ -418,6 +506,16 @@ public partial class MainWindow : Window
         _pin = originalPin;
         ActivityText.Text = "ส่งคลิปบอร์ดสำเร็จ " + sent + " จาก " + _devices.Count + " เครื่องที่บันทึกไว้";
         if (failures.Count > 0) MessageBox.Show(string.Join(Environment.NewLine, failures), "ผลการส่งคลิปบอร์ดไปยังกลุ่ม", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+    private string? ResolveProfilePin(DeviceProfile profile)
+    {
+        if (!string.IsNullOrWhiteSpace(profile.Pin)) return profile.Pin;
+        var dialog = new PinDialog(profile.Name) { Owner = this };
+        if (dialog.ShowDialog() != true) return null;
+        profile.Pin = dialog.PinValue;
+        SaveProfiles();
+        return profile.Pin;
     }
 
     private async void GetClipboard_Click(object sender, RoutedEventArgs e)
@@ -483,12 +581,12 @@ public partial class MainWindow : Window
         var failures = new List<string>();
         foreach (var profile in _devices.ToList())
         {
-            var dialog = new PinDialog(profile.Name) { Owner = this };
-            if (dialog.ShowDialog() != true) { failures.Add(profile.Name + ": skipped"); continue; }
+            string? profilePin = ResolveProfilePin(profile);
+            if (profilePin == null) { failures.Add(profile.Name + ": ยังไม่ได้จับคู่"); continue; }
             try
             {
                 IpBox.Text = profile.Ip;
-                _pin = dialog.PinValue;
+                _pin = profilePin;
                 await SendFilePathAsync(picker.FileName);
                 if (FileStatus.Text.StartsWith("ส่งไฟล์ไม่สำเร็จ:")) throw new IOException(FileStatus.Text);
                 sent++;
@@ -785,6 +883,7 @@ public partial class MainWindow : Window
     {
         await StopScreenInternalAsync();
         await StopPcAudioInternalAsync();
+        _discoveryTimer?.Stop();
         _peerHost?.Dispose();
         base.OnClosed(e);
     }

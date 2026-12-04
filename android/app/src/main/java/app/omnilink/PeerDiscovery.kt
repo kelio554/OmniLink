@@ -8,7 +8,7 @@ import android.content.Context
 import android.net.wifi.WifiManager
 
 data class DiscoveredPeer(val name: String, val ip: String, val deviceId: String)
-data class SavedPeer(val name: String, val ip: String, val pin: String)
+data class SavedPeer(val name: String, val ip: String, val pin: String, val deviceId: String = "")
 
 object PeerDiscovery {
     fun scan(context: Context, timeoutMs: Long = 2500): List<DiscoveredPeer> {

@@ -3,6 +3,10 @@ using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
+using System.Buffers.Binary;
+using NAudio.Wave;
+using System.Drawing;
+using System.Drawing.Imaging;
 using System.Windows;
 using System.Windows.Threading;
 
@@ -23,11 +27,13 @@ internal sealed class PeerHost : IDisposable
     public string Pin => _pin;
     public string DeviceId => _deviceId;
 
-    public PeerHost(string name, Dispatcher dispatcher)
+    public PeerHost(string name, Dispatcher dispatcher, string? persistentPin = null)
     {
         _name = name;
         _dispatcher = dispatcher;
-        _pin = RandomNumberGenerator.GetInt32(100000, 1000000).ToString();
+        _pin = persistentPin is { Length: 6 } && persistentPin.All(char.IsDigit)
+            ? persistentPin
+            : RandomNumberGenerator.GetInt32(100000, 1000000).ToString();
     }
 
     public void Start()
@@ -124,6 +130,53 @@ internal sealed class PeerHost : IDisposable
                         await stream.WriteAsync(currentBytes, token);
                         await stream.FlushAsync(token);
                         break;
+                    case "SCREEN":
+                        await WriteLineAsync(stream, "OK|SCREEN", token);
+                        while (!token.IsCancellationRequested && client.Connected)
+                        {
+                            byte[] frame = CaptureDesktopFrame();
+                            if (frame.Length > 0)
+                            {
+                                byte[] header = new byte[5];
+                                header[0] = (byte)'V';
+                                BinaryPrimitives.WriteInt32BigEndian(header.AsSpan(1), frame.Length);
+                                await stream.WriteAsync(header, token);
+                                await stream.WriteAsync(frame, token);
+                                await stream.FlushAsync(token);
+                            }
+                            await Task.Delay(100, token);
+                        }
+                        break;
+                    case var _ when command.StartsWith("AUDIO_IN|", StringComparison.Ordinal):
+                        string[] audioParts = command.Split('|');
+                        if (audioParts.Length != 4 || !int.TryParse(audioParts[1], out int sampleRate) || !int.TryParse(audioParts[2], out int channels) || !int.TryParse(audioParts[3], out int bits))
+                            throw new InvalidDataException("Invalid audio format");
+                        if (sampleRate is < 8000 or > 96000 || channels is < 1 or > 2 || bits is not (16 or 32))
+                            throw new InvalidDataException("Unsupported audio format");
+                        var waveFormat = bits == 32
+                            ? WaveFormat.CreateIeeeFloatWaveFormat(sampleRate, channels)
+                            : new WaveFormat(sampleRate, 16, channels);
+                        var audioBuffer = new BufferedWaveProvider(waveFormat) { DiscardOnBufferOverflow = true, BufferDuration = TimeSpan.FromSeconds(3) };
+                        using (var audioOut = new WaveOutEvent())
+                        {
+                            audioOut.Init(audioBuffer);
+                            audioOut.Play();
+                            await WriteLineAsync(stream, "OK|AUDIO_IN", token);
+                            while (!token.IsCancellationRequested && client.Connected)
+                            {
+                                byte[] packetLength = new byte[4];
+                                await ReadExactlyAsync(stream, packetLength, 4, token);
+                                int length = BinaryPrimitives.ReadInt32BigEndian(packetLength);
+                                if (length == 0) break;
+                                if (length is < 1 or > 262144 || length % (channels * (bits / 8)) != 0)
+                                    throw new InvalidDataException("Invalid audio packet length");
+                                byte[] audio = new byte[length];
+                                await ReadExactlyAsync(stream, audio, length, token);
+                                audioBuffer.AddSamples(audio, 0, audio.Length);
+                            }
+                            audioOut.Stop();
+                        }
+                        break;
                     case "LISTFILES":
                         var files = GetTransferDirectory().GetFiles();
                         await WriteLineAsync(stream, "OK|LIST|" + files.Length, token);
@@ -177,6 +230,30 @@ internal sealed class PeerHost : IDisposable
                 try { await WriteLineAsync(stream, "ERR|" + ex.Message, CancellationToken.None); } catch { }
             }
         }
+    }
+
+    private static byte[] CaptureDesktopFrame()
+    {
+        try
+        {
+            int sourceWidth = Math.Max(1, (int)System.Windows.SystemParameters.PrimaryScreenWidth);
+            int sourceHeight = Math.Max(1, (int)System.Windows.SystemParameters.PrimaryScreenHeight);
+            int width = Math.Min(sourceWidth, 1280);
+            int height = Math.Max(1, sourceHeight * width / sourceWidth);
+            using var captured = new Bitmap(sourceWidth, sourceHeight, PixelFormat.Format24bppRgb);
+            using (var graphics = Graphics.FromImage(captured))
+                graphics.CopyFromScreen(0, 0, 0, 0, new System.Drawing.Size(sourceWidth, sourceHeight));
+            using var bitmap = new Bitmap(width, height, PixelFormat.Format24bppRgb);
+            using (var graphics = Graphics.FromImage(bitmap))
+                graphics.DrawImage(captured, 0, 0, width, height);
+            using var output = new MemoryStream();
+            var codec = ImageCodecInfo.GetImageEncoders().First(x => x.MimeType == "image/jpeg");
+            using var parameters = new EncoderParameters(1);
+            parameters.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 55L);
+            bitmap.Save(output, codec, parameters);
+            return output.ToArray();
+        }
+        catch { return Array.Empty<byte>(); }
     }
 
     private static DirectoryInfo GetTransferDirectory()
