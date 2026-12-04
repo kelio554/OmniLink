@@ -172,7 +172,7 @@ internal sealed class PeerHost : IDisposable
                         break;
                 }
             }
-            catch (Exception ex) when (ex is IOException or SocketException or OperationCanceledException)
+            catch (Exception ex)
             {
                 try { await WriteLineAsync(stream, "ERR|" + ex.Message, CancellationToken.None); } catch { }
             }

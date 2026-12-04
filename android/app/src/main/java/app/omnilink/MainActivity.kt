@@ -532,7 +532,14 @@ private fun OmniLinkApp(
                                 peerBusy = true
                                 peerNotice = "กำลังตรวจสอบการเชื่อมต่อ…"
                                 thread {
-                                    val result = try { PeerClient.request(peerIp.trim(), peerPin, "STATUS") } catch (e: Exception) { "ผิดพลาด: " + (e.message ?: "เชื่อมต่อไม่สำเร็จ") }
+                                    val result = try {
+                                        val response = PeerClient.request(peerIp.trim(), peerPin, "STATUS")
+                                        val fields = response.split("|")
+                                        if (fields.size >= 9 && fields[0] == "OK" && fields[1] == "STATUS") {
+                                            val remoteName = String(Base64.decode(fields[2], Base64.URL_SAFE or Base64.NO_WRAP), Charsets.UTF_8)
+                                            "เชื่อมต่อกับ " + remoteName + " สำเร็จ • Android/ระบบ " + fields[7]
+                                        } else response
+                                    } catch (e: Exception) { "ผิดพลาด: " + (e.message ?: "เชื่อมต่อไม่สำเร็จ") }
                                     android.os.Handler(android.os.Looper.getMainLooper()).post { peerNotice = result; peerBusy = false }
                                 }
                             }) { Text("ทดสอบการเชื่อมต่อ") }
