@@ -287,6 +287,17 @@ internal sealed class PeerHost : IDisposable
         return Encoding.UTF8.GetString(memory.ToArray());
     }
 
+    private static async Task ReadExactlyAsync(Stream stream, byte[] buffer, int count, CancellationToken token)
+    {
+        int offset = 0;
+        while (offset < count)
+        {
+            int read = await stream.ReadAsync(buffer.AsMemory(offset, count - offset), token);
+            if (read == 0) throw new EndOfStreamException("อุปกรณ์ตัดการเชื่อมต่อระหว่างรับส่งข้อมูล");
+            offset += read;
+        }
+    }
+
     private static async Task<int> ReadLengthAsync(Stream stream, int max, CancellationToken token)
     {
         string value = await ReadLineAsync(stream, token);
