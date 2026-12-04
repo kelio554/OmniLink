@@ -1,1 +1,44 @@
-<Window x:Class="OmniLink.Desktop.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="OmniLink" Height="680" Width="1000" Background="#111318" Foreground="#F4F4F5"><Grid Margin="28"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions><DockPanel><StackPanel><TextBlock Text="OmniLink" FontSize="30" FontWeight="SemiBold"/><TextBlock Text="Local device ecosystem" Foreground="#A1A1AA"/></StackPanel><Button Content="Toggle theme" DockPanel.Dock="Right" Padding="16,8" Click="Theme_Click"/></DockPanel><WrapPanel Grid.Row="1" Margin="0,24,0,18"><Button Content="Devices" Padding="18,10" Margin="0,0,8,0"/><Button Content="File transfer" Padding="18,10" Margin="0,0,8,0"/><Button Content="Screen share" Padding="18,10" Margin="0,0,8,0"/><Button Content="Clipboard" Padding="18,10"/></WrapPanel><Border Grid.Row="2" Background="#1B1E25" CornerRadius="16" Padding="22"><StackPanel><TextBlock Text="Nearby devices" FontSize="22" FontWeight="SemiBold"/><TextBlock Text="Pair with Bluetooth once, then connect automatically over your local Wi-Fi network." Margin="0,8,0,16" Foreground="#A1A1AA"/><Button Content="Find devices" Width="140" HorizontalAlignment="Left" Padding="12,8"/><TextBlock Text="No paired devices yet." Margin="0,24,0,0" Foreground="#A1A1AA"/></StackPanel></Border></Grid></Window>
+<Window x:Class="OmniLink.Desktop.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="OmniLink" Height="780" Width="1120" MinHeight="680" MinWidth="900" Background="#10131A" Foreground="#F5F6FA" WindowStartupLocation="CenterScreen">
+<Window.Resources>
+ <Style TargetType="Button"><Setter Property="Background" Value="#6878F5"/><Setter Property="Foreground" Value="White"/><Setter Property="BorderThickness" Value="0"/><Setter Property="Padding" Value="16,10"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Margin" Value="0,0,8,0"/></Style>
+ <Style TargetType="TextBox"><Setter Property="Background" Value="#202633"/><Setter Property="Foreground" Value="#F5F6FA"/><Setter Property="BorderBrush" Value="#394354"/><Setter Property="Padding" Value="12,10"/><Setter Property="Margin" Value="0,6,10,6"/></Style>
+ <Style TargetType="TabItem"><Setter Property="Padding" Value="18,12"/><Setter Property="Foreground" Value="#D7DCE8"/></Style>
+</Window.Resources>
+<Grid Margin="28">
+<Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+<DockPanel>
+ <StackPanel><TextBlock Text="OmniLink" FontSize="32" FontWeight="Bold"/><TextBlock Text="A PRIVATE NETWORK FOR ALL YOUR DEVICES" Foreground="#8D9AAF" FontSize="11" Margin="0,4,0,0"/></StackPanel>
+ <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"><Ellipse x:Name="StatusDot" Width="9" Height="9" Fill="#E3A84C" Margin="0,0,8,0"/><TextBlock x:Name="StatusText" Text="Not connected" Foreground="#B6C0D0" VerticalAlignment="Center"/><Button Content="Toggle theme" Margin="20,0,0,0" Click="Theme_Click"/></StackPanel>
+</DockPanel>
+<Border Grid.Row="1" Background="#1A202B" CornerRadius="14" Padding="16" Margin="0,22,0,18">
+ <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="180"/><ColumnDefinition Width="150"/></Grid.ColumnDefinitions>
+ <StackPanel><TextBlock Text="Connect to Android" FontSize="17" FontWeight="SemiBold"/><TextBlock Text="Enter the local IP address shown in OmniLink on your phone." Foreground="#99A5B8" FontSize="12" Margin="0,4,0,0"/></StackPanel>
+ <TextBox x:Name="IpBox" Grid.Column="1" Text="192.168.1.10" VerticalContentAlignment="Center"/>
+ <Button x:Name="ConnectButton" Grid.Column="2" Content="Connect" Click="Connect_Click" Margin="0,6,0,6"/>
+ </Grid>
+</Border>
+<TabControl Grid.Row="2" Background="#10131A" BorderThickness="0">
+ <TabItem Header="Overview">
+  <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="8,18">
+   <TextBlock Text="Your workspace" FontSize="24" FontWeight="SemiBold"/>
+   <TextBlock Text="Manage trusted devices directly over your local network." Foreground="#97A3B6" Margin="0,5,0,18"/>
+   <UniformGrid Columns="3">
+    <Border Background="#1A202B" CornerRadius="12" Padding="18" Margin="0,0,12,0"><StackPanel><TextBlock Text="CONNECTION" Foreground="#95A1B4" FontSize="10"/><TextBlock x:Name="ConnectionValue" Text="Offline" FontSize="20" Margin="0,8,0,0"/></StackPanel></Border>
+    <Border Background="#1A202B" CornerRadius="12" Padding="18" Margin="0,0,12,0"><StackPanel><TextBlock Text="PHONE BATTERY" Foreground="#95A1B4" FontSize="10"/><TextBlock x:Name="BatteryValue" Text="—" FontSize="20" Margin="0,8,0,0"/></StackPanel></Border>
+    <Border Background="#1A202B" CornerRadius="12" Padding="18"><StackPanel><TextBlock Text="PHONE STORAGE FREE" Foreground="#95A1B4" FontSize="10"/><TextBlock x:Name="StorageValue" Text="—" FontSize="20" Margin="0,8,0,0"/></StackPanel></Border>
+   </UniformGrid>
+   <Border Background="#1A202B" CornerRadius="12" Padding="20" Margin="0,16,0,0"><StackPanel><TextBlock Text="Recent activity" FontSize="17" FontWeight="SemiBold"/><TextBlock x:Name="ActivityText" Text="Connect your phone to start using local tools." Foreground="#A6B0C1" Margin="0,8,0,0"/></StackPanel></Border>
+  </StackPanel></ScrollViewer>
+ </TabItem>
+ <TabItem Header="File transfer">
+  <StackPanel Margin="18"><TextBlock Text="Send files to Android" FontSize="23" FontWeight="SemiBold"/><TextBlock Text="Files are transferred directly over your Wi-Fi network." Foreground="#9AA6B8" Margin="0,6,0,16"/><Button Content="Choose file and send" Width="190" HorizontalAlignment="Left" Click="SendFile_Click"/><TextBlock x:Name="FileStatus" Text="No transfer started." Foreground="#A6B0C1" Margin="0,14,0,0"/></StackPanel>
+ </TabItem>
+ <TabItem Header="Clipboard">
+  <StackPanel Margin="18"><TextBlock Text="Share text" FontSize="23" FontWeight="SemiBold"/><TextBlock Text="Copy this text to the connected Android device." Foreground="#9AA6B8" Margin="0,6,0,12"/><TextBox x:Name="ClipboardBox" Height="170" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/><Button Content="Send to phone clipboard" Width="210" HorizontalAlignment="Left" Click="SendClipboard_Click"/></StackPanel>
+ </TabItem>
+ <TabItem Header="Devices & security">
+  <StackPanel Margin="18"><TextBlock Text="Local pairing" FontSize="23" FontWeight="SemiBold"/><TextBlock Text="This initial transport uses a six-digit PIN displayed on the phone. Keep both devices on the same trusted Wi-Fi network." Foreground="#9AA6B8" TextWrapping="Wrap" Margin="0,8,0,14"/><TextBlock Text="Connection is direct. No cloud relay or external account is required." Foreground="#B9C4D5"/></StackPanel>
+ </TabItem>
+</TabControl>
+<TextBlock Grid.Row="3" Text="OMNILINK  •  LOCAL-FIRST  •  PORT 43821" Foreground="#687589" FontSize="10" Margin="2,14,0,0"/>
+</Grid></Window>

@@ -1,15 +1,19 @@
 # OmniLink
-Local-first device ecosystem for Android and Windows.
+Local-first Android and Windows device ecosystem.
 
-## Current status
-This is the initial buildable foundation, not a feature-complete remote-control product. The first milestone establishes matching Android/Windows shells and CI builds. Bluetooth pairing, authenticated LAN transport, file streaming, screen capture, clipboard sync, and Windows Explorer integration are subsequent milestones.
+## Implemented in current milestone
+- Android device dashboard with local IP, pairing PIN, and local TCP listener.
+- Windows desktop client can authenticate using the phone PIN and read battery percentage and free storage.
+- Windows can send text to the Android clipboard.
+- Windows can send files directly to the Android app's private Downloads/OmniLink folder.
+- Dark/light theme controls and a desktop workspace UI.
+- No cloud relay. The Android listener only runs after the user starts it and stops when the app closes.
+
+## Current limitations
+- This is a functional LAN-transfer milestone, not yet the complete product.
+- Android currently requires the app to remain open while the local listener is running.
+- Bluetooth discovery/automatic pairing, LAN auto-discovery, screen sharing, remote audio, system toggles, multi-device groups, and Windows Explorer context-menu integration are not implemented yet.
+- The six-digit PIN is a first-stage pairing gate; production release must replace this with persistent device keys and TLS before exposing additional control features.
 
 ## Build
-- Android: GitHub Actions workflow **Android APK** builds a debug APK.
-- Windows: GitHub Actions workflow **Windows EXE** publishes a self-contained x64 Windows app.
-
-## Design constraints
-- Direct local-network connections only; no cloud relay.
-- Bluetooth is used for initial discovery/pairing, Wi-Fi LAN for subsequent data.
-- No continuous Bluetooth scanning or frequent polling.
-- Sensitive controls require explicit platform permissions and user consent.
+GitHub Actions builds Android APK and self-contained Windows x64 app.
