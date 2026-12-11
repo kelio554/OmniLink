@@ -33,7 +33,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.shape.RoundedCornerShape
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.File
@@ -587,23 +589,82 @@ private fun OmniLinkApp(
         onDispose { remoteScreenSession?.stop() }
     }
 
-    MaterialTheme(colorScheme = if (dark) darkColorScheme(primary = androidx.compose.ui.graphics.Color(0xFF8B9CFF), secondary = androidx.compose.ui.graphics.Color(0xFF62D6C5)) else lightColorScheme()) {
+    val colors = if (dark) {
+        darkColorScheme(
+            primary = androidx.compose.ui.graphics.Color(0xFFAAB8FF),
+            onPrimary = androidx.compose.ui.graphics.Color(0xFF171D38),
+            primaryContainer = androidx.compose.ui.graphics.Color(0xFF29345D),
+            onPrimaryContainer = androidx.compose.ui.graphics.Color(0xFFE1E6FF),
+            secondary = androidx.compose.ui.graphics.Color(0xFF76DCCB),
+            background = androidx.compose.ui.graphics.Color(0xFF0D1118),
+            surface = androidx.compose.ui.graphics.Color(0xFF151B25),
+            surfaceVariant = androidx.compose.ui.graphics.Color(0xFF1D2633),
+            onSurface = androidx.compose.ui.graphics.Color(0xFFEDF1FA),
+            onSurfaceVariant = androidx.compose.ui.graphics.Color(0xFFADB8CA),
+            outline = androidx.compose.ui.graphics.Color(0xFF68758A)
+        )
+    } else {
+        lightColorScheme(
+            primary = androidx.compose.ui.graphics.Color(0xFF4659B8),
+            onPrimary = androidx.compose.ui.graphics.Color.White,
+            primaryContainer = androidx.compose.ui.graphics.Color(0xFFE2E7FF),
+            onPrimaryContainer = androidx.compose.ui.graphics.Color(0xFF18265F),
+            secondary = androidx.compose.ui.graphics.Color(0xFF087F73),
+            background = androidx.compose.ui.graphics.Color(0xFFF4F6FA),
+            surface = androidx.compose.ui.graphics.Color(0xFFFFFFFF),
+            surfaceVariant = androidx.compose.ui.graphics.Color(0xFFE9EDF4),
+            onSurface = androidx.compose.ui.graphics.Color(0xFF1A202B),
+            onSurfaceVariant = androidx.compose.ui.graphics.Color(0xFF586477),
+            outline = androidx.compose.ui.graphics.Color(0xFF7C8798)
+        )
+    }
+    MaterialTheme(
+        colorScheme = colors,
+        shapes = androidx.compose.material3.Shapes(
+            small = RoundedCornerShape(12.dp),
+            medium = RoundedCornerShape(18.dp),
+            large = RoundedCornerShape(26.dp)
+        )
+    ) {
         Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
-            Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 18.dp)) {
+            Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 22.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Column {
-                        Text("OmniLink", style = MaterialTheme.typography.headlineLarge)
-                        Text("อุปกรณ์ทั้งหมดของคุณ ในเครือข่ายเดียวกัน", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Surface(
+                            modifier = Modifier.size(48.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text("OL", color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        Spacer(Modifier.width(13.dp))
+                        Column {
+                            Text("OmniLink", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+                            Text("อุปกรณ์ทั้งหมดของคุณ ในเครือข่ายเดียวกัน", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                        }
                     }
                     Switch(checked = dark, onCheckedChange = { dark = it })
                 }
                 Spacer(Modifier.height(18.dp))
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant), modifier = Modifier.fillMaxWidth()) {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                    modifier = Modifier.fillMaxWidth(),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                ) {
                     Column(Modifier.padding(18.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Surface(color = if (running) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, shape = MaterialTheme.shapes.extraLarge) { Spacer(Modifier.size(10.dp)) }
-                            Spacer(Modifier.width(9.dp))
-                            Text(if (running) "เปิดให้ค้นพบในเครือข่ายแล้ว" else "หยุดการเชื่อมต่อแล้ว", style = MaterialTheme.typography.titleMedium)
+                            Surface(
+                                color = if (running) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outline,
+                                shape = MaterialTheme.shapes.extraLarge
+                            ) { Spacer(Modifier.size(10.dp)) }
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                if (running) "เปิดให้ค้นพบในเครือข่ายแล้ว" else "หยุดการเชื่อมต่อแล้ว",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
                         }
                         Spacer(Modifier.height(12.dp))
                         OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true, modifier = Modifier.fillMaxWidth(), label = { Text("ชื่ออุปกรณ์") })
@@ -613,7 +674,7 @@ private fun OmniLinkApp(
                         Text(ip + " : 43821", style = MaterialTheme.typography.titleLarge)
                         Spacer(Modifier.height(8.dp))
                         Text("รหัสจับคู่", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(pin, style = MaterialTheme.typography.headlineMedium)
+                        Text(pin, style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                         Text("รหัสอุปกรณ์  " + deviceId, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
                         Spacer(Modifier.height(14.dp))
                         Button(onClick = {
@@ -624,7 +685,11 @@ private fun OmniLinkApp(
                     }
                 }
                 Spacer(Modifier.height(16.dp))
-                Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                ) {
                     Column(Modifier.padding(16.dp)) {
                         Text("เชื่อมต่ออุปกรณ์อื่น", style = MaterialTheme.typography.titleLarge)
                         Text("ค้นหาอุปกรณ์ใน Wi-Fi เดียวกัน หรือกรอก IP และ PIN ด้วยตนเอง", style = MaterialTheme.typography.bodySmall)
